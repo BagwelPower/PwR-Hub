@@ -9,8 +9,7 @@ from logging.handlers import RotatingFileHandler
 from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from pwrhub import config
-from pwrhub.db import Database
+from pwrhub import backup, config, crash, single_instance
 from pwrhub.ui import style
 from pwrhub.ui.icon import app_icon
 from pwrhub.ui.main_window import MainWindow
@@ -39,9 +38,8 @@ def _setup_logging() -> None:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    # Beklenmeyen hatalar da günlüğe düşsün.
-    sys.excepthook = lambda kind, value, trace: logging.getLogger("pwrhub").critical(
-        "Beklenmeyen hata", exc_info=(kind, value, trace))
+    # Beklenmeyen hatalar günlüğe yazılsın ve kullanıcıya bildirilsin.
+    crash.install()
 
 
 def main() -> int:
@@ -56,9 +54,12 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(False)
 
     # Aynı anda tek kopya çalışsın: iki kopya aynı oturumu iki kez kaydederdi.
+    # Zaten açıksa açık olan pencereyi öne getirip çıkarız.
     lock = QLockFile(str(config.data_dir() / "pwrhub.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(100):
+        if single_instance.send_to_running():
+            return 0
         QMessageBox.information(
             None, "PwR Hub zaten çalışıyor",
             "PwR Hub arka planda açık. Saatin yanındaki bildirim alanındaki "
@@ -66,9 +67,14 @@ def main() -> int:
         )
         return 0
 
+    server = single_instance.InstanceServer()
     db_path = config.db_path()
-    db = Database(db_path)
+    db, recovery_note = backup.open_database(db_path)
     window = MainWindow(db, db_path)
+    server.message.connect(lambda _message: window.show_window())
+    if recovery_note:
+        QTimer.singleShot(300, lambda: QMessageBox.warning(window, "Veritabanı kurtarıldı", recovery_note))
+    backup.backup_in_background(db_path)   # günde bir yedek
     # Windows açılışında "--minimized" ile başlar: pencere açılmaz, tepside bekler.
     if not ("--minimized" in sys.argv and window.has_tray):
         window.show()
@@ -83,7 +89,8 @@ def main() -> int:
         # kapanışta (resimler, simgeler serbest bırakılırken) çökme olabiliyor.
         window.deleteLater()
         app.processEvents()
-        del window
+        window = None   # Python tarafındaki son başvuruyu bırak
+        server.close()
         db.close()
         lock.unlock()
 

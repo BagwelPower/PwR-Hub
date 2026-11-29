@@ -1,0 +1,90 @@
+"""Tek kopya: PwR Hub zaten açıksa ikinci açılış var olan pencereyi öne getirir.
+
+İlk kopya yerel bir "kanal" (Windows'ta adlandırılmış boru) açıp dinler. Sonra
+açılan kopya bu kanala "göster" mesajı gönderir ve kendisi kapanır. Kanalın
+adı kullanıcıya ve veri klasörüne özeldir; başka kullanıcılarla karışmaz.
+"""
+
+from __future__ import annotations
+
+import getpass
+import hashlib
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+from pwrhub import config
+
+SHOW = "show"
+
+
+def channel_name() -> str:
+    key = f"{getpass.getuser()}|{config.data_dir()}".encode("utf-8")
+    return "PwRHub-" + hashlib.sha1(key).hexdigest()[:12]
+
+
+def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:
+    """Çalışan kopyaya mesaj gönderir; çalışan kopya yoksa False."""
+    socket = QLocalSocket()
+    socket.connectToServer(channel_name())
+    if not socket.waitForConnected(timeout_ms):
+        return False
+    socket.write(message.encode("utf-8"))
+    socket.flush()
+    socket.waitForBytesWritten(timeout_ms)
+    socket.disconnectFromServer()
+    return True
+
+
+class InstanceServer(QObject):
+    """İlk kopyanın dinleyicisi. Gelen her mesaj için `message` sinyali verir."""
+
+    message = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._server = QLocalServer(self)
+        self._sockets: list[QLocalSocket] = []
+        self._server.newConnection.connect(self._on_connection)
+        name = channel_name()
+        if not self._server.listen(name):
+            # Önceki çökmüş bir kopyadan kalan kanal: temizleyip yeniden dene.
+            QLocalServer.removeServer(name)
+            self._server.listen(name)
+
+    @property
+    def listening(self) -> bool:
+        return self._server.isListening()
+
+    def _on_connection(self) -> None:
+        while self._server.hasPendingConnections():
+            socket = self._server.nextPendingConnection()
+            self._sockets.append(socket)
+            socket.readyRead.connect(self._read_all)
+            socket.disconnected.connect(self._drop_closed)
+        self._read_all()
+
+    def _read_all(self) -> None:
+        for socket in list(self._sockets):
+            if socket.bytesAvailable():
+                text = bytes(socket.readAll()).decode("utf-8", errors="replace").strip()
+                if text:
+                    self.message.emit(text)
+
+    def _drop_closed(self) -> None:
+        """Kapanan bağlantıları listeden çıkarıp siler."""
+        for socket in list(self._sockets):
+            if socket.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+                self._sockets.remove(socket)
+                socket.readyRead.disconnect(self._read_all)
+                socket.disconnected.disconnect(self._drop_closed)
+                socket.deleteLater()
+
+    def close(self) -> None:
+        """Dinlemeyi bırakır ve açık bağlantıları güvenle kapatır."""
+        for socket in self._sockets:
+            socket.readyRead.disconnect(self._read_all)
+            socket.disconnected.disconnect(self._drop_closed)
+            socket.abort()
+        self._sockets.clear()
+        self._server.close()
