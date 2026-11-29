@@ -81,11 +81,18 @@ def test_second_instance_brings_first_to_front(tmp_path, monkeypatch):
     assert server.listening
     received = []
     server.message.connect(received.append)
-    assert single_instance.send_to_running() is True
-    deadline = time.monotonic() + 3
-    while not received and time.monotonic() < deadline:   # Windows'ta boru zaman uyumsuz
+    # İkinci kopya gerçekte ayrı bir süreçtir; aynısını yapıyoruz.
+    import subprocess
+    script = ("from PySide6.QtCore import QCoreApplication; app = QCoreApplication([]); "
+              "from pwrhub import single_instance; print(single_instance.send_to_running())")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    second = subprocess.Popen([sys.executable, "-c", script], cwd=root, stdout=subprocess.PIPE,
+                              text=True, env=dict(os.environ, PWRHUB_DATA_DIR=str(tmp_path)))
+    deadline = time.monotonic() + 15
+    while (second.poll() is None or not received) and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
+    assert second.stdout.read().strip() == "True"
     assert received == ["show"]
     server.close()
     server.deleteLater()

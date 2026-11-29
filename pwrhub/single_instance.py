@@ -16,6 +16,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from pwrhub import config
 
 SHOW = "show"
+ACK = b"ok"   # ilk kopyanın "mesajı aldım" yanıtı
 
 
 def channel_name() -> str:
@@ -32,6 +33,9 @@ def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:
     socket.write(message.encode("utf-8"))
     socket.flush()
     socket.waitForBytesWritten(timeout_ms)
+    # Karşı taraf okuyup yanıt verene kadar bekle. Hemen kapatırsak Windows'ta
+    # mesaj okunmadan bağlantıyla birlikte kaybolabiliyor.
+    socket.waitForReadyRead(timeout_ms * 2)
     socket.disconnectFromServer()
     if socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
         socket.waitForDisconnected(timeout_ms)
@@ -73,6 +77,9 @@ class InstanceServer(QObject):
     def _read(self, socket: QLocalSocket) -> None:
         if socket.bytesAvailable():
             text = bytes(socket.readAll()).decode("utf-8", errors="replace").strip()
+            if socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
+                socket.write(ACK)
+                socket.flush()
             if text:
                 self.message.emit(text)
 

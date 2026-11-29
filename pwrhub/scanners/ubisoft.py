@@ -22,6 +22,12 @@ INSTALLS_KEY = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"
 UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {}"
 
 
+def _exists(path: str) -> bool:
+    """Klasör diskte var mı? (Windows dışında yollar Windows biçiminde olduğundan
+    denetlenemez; geliştirme ortamında hep var sayılır.)"""
+    return os.name != "nt" or os.path.isdir(path)
+
+
 def scan_ubisoft() -> list[Game]:
     games: list[Game] = []
     for game_id in registry.subkeys(registry.HKLM, INSTALLS_KEY):
@@ -30,7 +36,7 @@ def scan_ubisoft() -> list[Game]:
         if not install:
             continue
         install = str(PureWindowsPath(install.replace("/", "\\")))
-        if os.name == "nt" and not os.path.isdir(install):
+        if not _exists(install):
             continue   # kaydı kalmış ama silinmiş oyun
         name = str(registry.values(registry.HKLM, UNINSTALL_KEY.format(game_id))
                    .get("displayname", "")).strip()

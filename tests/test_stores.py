@@ -18,6 +18,12 @@ UBI = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"
 UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 
 
+@pytest.fixture(autouse=True)
+def installed_dirs(monkeypatch):
+    """Kayıttaki klasörler bu testlerde "diskte var" sayılır."""
+    monkeypatch.setattr("pwrhub.scanners.ubisoft._exists", lambda path: True)
+
+
 @pytest.fixture
 def fake_registry(monkeypatch):
     """Sahte kayıt defteri: {yol: {değer adı: değer}}; alt anahtarlar yoldan çıkarılır."""
