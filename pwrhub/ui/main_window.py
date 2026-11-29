@@ -1,5 +1,8 @@
 """Ana pencere: üst çubuk ve üç sayfa (Kütüphane, İstatistikler, Optimizasyon).
 
+Kütüphane sayfasında kaynak/favori filtresi, üstte gerektiğinde güncelleme
+bildirimi şeridi vardır.
+
 Pencere kapatıldığında uygulama sistem tepsisinde çalışmaya devam eder;
 böylece oyun oturumları pencere açık olmasa da kaydedilir."""
 
@@ -9,18 +12,18 @@ import shutil
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QPoint, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtCore import QModelIndex, QPoint, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QComboBox,
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
+    QFrame,
+    QInputDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -33,23 +36,27 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import autostart, config, launcher, report, stats
+from pwrhub import config, launcher, report, stats, updater
 from pwrhub.db import Database
 from pwrhub.library import refresh_library
 from pwrhub.models import SOURCE_LABELS, Game
 from pwrhub.ui.covers import CoverCache
 from pwrhub.ui.game_dialog import GameDialog
 from pwrhub.ui.game_grid import (
+    FILTER_OPTIONS,
     GAME_ROLE,
     SORT_OPTIONS,
     GameCardDelegate,
     GameFilterProxy,
     GameGridView,
     GameListModel,
+    matches_filter,
 )
 from pwrhub.ui.icon import app_icon, logo_pixmap
+from pwrhub.ui.library_dialogs import ManualPathsDialog, RemovedGamesDialog, RemoveGameDialog
 from pwrhub.ui.monitor_thread import MonitorThread
 from pwrhub.ui.optimize_page import OptimizePage
+from pwrhub.ui.settings_dialog import KEY_CLOSE_TO_TRAY, KEY_SHOW_REPORT, SettingsDialog
 from pwrhub.ui.stats_page import StatsPage
 
 # Aynı oyuna art arda tıklanırsa ikinci kez başlatmamak için bekleme (saniye).
@@ -75,49 +82,46 @@ class ScanThread(QThread):
         self.done.emit()
 
 
-class ManualPathsDialog(QDialog):
-    """Kullanıcının eklediği klasör ve .exe'leri listeler, kaldırmasına izin verir."""
+class UpdateThread(QThread):
+    """GitHub'daki en son sürümü arka planda sorar (arayüz beklemez)."""
 
-    def __init__(self, db: Database, parent=None):
+    found = Signal(str)   # en son sürümün numarası; ulaşılamazsa boş
+
+    def run(self) -> None:
+        self.found.emit(updater.fetch_latest() or "")
+
+
+class Banner(QFrame):
+    """Pencerenin üstünde, kapatılabilen bilgi şeridi (güncelleme bildirimi vb.)."""
+
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._db = db
-        self.changed = False
-        self.setWindowTitle("Eklenen klasörler ve oyunlar")
-        self.resize(560, 360)
+        self.setObjectName("banner")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 10, 10, 10)
+        layout.setSpacing(10)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text, 1)
+        self.yes = QPushButton()
+        self.yes.setObjectName("primary")
+        self.no = QPushButton()
+        layout.addWidget(self.yes)
+        layout.addWidget(self.no)
+        self._wired = False   # düğmelere daha önce bir işlev bağlandı mı
+        self.hide()
 
-        layout = QVBoxLayout(self)
-        info = QLabel("Buradan kaldırdığın yollardaki oyunlar kütüphaneden çıkar. Dosyaların silinmez.")
-        info.setObjectName("muted")
-        info.setWordWrap(True)
-        layout.addWidget(info)
-
-        self._list = QListWidget()
-        layout.addWidget(self._list, 1)
-
-        buttons = QHBoxLayout()
-        remove = QPushButton("Seçileni kaldır")
-        remove.clicked.connect(self._remove_selected)
-        close = QPushButton("Kapat")
-        close.setObjectName("primary")
-        close.clicked.connect(self.accept)
-        buttons.addWidget(remove)
-        buttons.addStretch(1)
-        buttons.addWidget(close)
-        layout.addLayout(buttons)
-        self._reload()
-
-    def _reload(self) -> None:
-        self._list.clear()
-        for path, _kind in self._db.list_manual_paths():
-            self._list.addItem(path)
-
-    def _remove_selected(self) -> None:
-        item = self._list.currentItem()
-        if item is None:
-            return
-        self._db.remove_manual_path(item.text())
-        self.changed = True
-        self._reload()
+    def ask(self, text: str, yes: str, no: str, on_yes, on_no=None) -> None:
+        """Şeridi gösterir; düğmeye basılınca ilgili işlev çalışır ve şerit kapanır."""
+        self.text.setText(text)
+        self.yes.setText(yes)
+        self.no.setText(no)
+        for button, action in ((self.yes, on_yes), (self.no, on_no)):
+            if self._wired:
+                button.clicked.disconnect()   # önceki soruya ait işlevi bırak
+            button.clicked.connect(lambda _checked=False, a=action: (self.hide(), a and a()))
+        self._wired = True
+        self.show()
 
 
 class MainWindow(QMainWindow):
@@ -128,7 +132,8 @@ class MainWindow(QMainWindow):
         self._scan_thread: ScanThread | None = None
         self._rescan_requested = False
         self._last_launch: dict[int, float] = {}
-        self._show_hidden = False
+        self._filter = "all"
+        self._update_thread: UpdateThread | None = None
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
         self._dialogs: list[GameDialog] = []  # açık ayrıntı pencereleri
@@ -152,6 +157,8 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(20, 16, 20, 10)
         layout.setSpacing(12)
         layout.addLayout(self._build_top_bar())
+        self._banner = Banner()
+        layout.addWidget(self._banner)
 
         # Izgara ile "boş kütüphane" ekranı arasında geçiş
         self._stack = QStackedWidget()
@@ -164,11 +171,19 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._grid)
         self._stack.addWidget(self._build_empty_page())
 
+        # Kütüphane sayfası: filtre çubuğu + ızgara
+        library = QWidget()
+        library_layout = QVBoxLayout(library)
+        library_layout.setContentsMargins(0, 0, 0, 0)
+        library_layout.setSpacing(10)
+        library_layout.addLayout(self._build_filter_bar())
+        library_layout.addWidget(self._stack, 1)
+
         # Kütüphane ile İstatistikler sayfası arasında geçiş
         self._stats = StatsPage(self._db)
         self._stats.gameRequested.connect(self._open_game_by_id)
         self._pages = QStackedWidget()
-        self._pages.addWidget(self._stack)
+        self._pages.addWidget(library)
         self._pages.addWidget(self._stats)
         self._optimize = OptimizePage(self._db)
         self._pages.addWidget(self._optimize)
@@ -189,6 +204,8 @@ class MainWindow(QMainWindow):
         self.start_scan()
         self.start_monitor()
         self.setup_tray()
+        # Güncelleme denetimi açılıştan biraz sonra (açılışı yavaşlatmasın).
+        QTimer.singleShot(6000, self.check_for_updates)
 
     # ------------------------------------------------------------ arayüz kurulumu
 
@@ -267,32 +284,98 @@ class MainWindow(QMainWindow):
         more_btn.setToolTip("Diğer seçenekler")
         more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         more_menu = QMenu(more_btn)
-        hidden_action = QAction("Gizlenen oyunları göster", more_menu)
-        hidden_action.setCheckable(True)
-        hidden_action.toggled.connect(self._toggle_show_hidden)
-        more_menu.addAction(hidden_action)
-        more_menu.addSeparator()
-        tray_action = QAction("Pencere kapatılınca arka planda çalışmaya devam et", more_menu)
-        tray_action.setCheckable(True)
-        tray_action.setChecked(self._db.get_flag("close_to_tray", True))
-        tray_action.toggled.connect(lambda on: self._db.set_flag("close_to_tray", on))
-        more_menu.addAction(tray_action)
-        autostart_action = QAction("Windows açılınca PwR Hub'ı başlat", more_menu)
-        autostart_action.setCheckable(True)
-        autostart_action.setChecked(autostart.is_enabled())
-        autostart_action.setEnabled(autostart.SUPPORTED)
-        autostart_action.toggled.connect(self._set_autostart)
-        more_menu.addAction(autostart_action)
+        more_menu.addAction("Ayarlar…", self.open_settings)
+        more_menu.addAction("Kaldırılan oyunlar…", self._open_removed)
         more_menu.addSeparator()
         more_menu.addAction("PwR Hub'dan çık", self.quit)
         more_btn.setMenu(more_menu)
         bar.addWidget(more_btn)
         return outer
 
-    def _set_autostart(self, enabled: bool) -> None:
-        if not autostart.set_enabled(enabled):
-            QMessageBox.warning(self, "Ayar değiştirilemedi",
-                                "Windows başlangıç ayarı kaydedilemedi.")
+    def _build_filter_bar(self) -> QHBoxLayout:
+        """Tümü / Favoriler / Steam / Epic / Elle eklenen düğmeleri (sayılarıyla)."""
+        bar = QHBoxLayout()
+        bar.setSpacing(8)
+        self._filter_group = QButtonGroup(self)
+        self._filter_buttons: dict[str, QPushButton] = {}
+        for key, label in FILTER_OPTIONS:
+            button = QPushButton(label)
+            button.setObjectName("segment")
+            button.setCheckable(True)
+            button.setChecked(key == self._filter)
+            button.clicked.connect(lambda _checked, k=key: self._set_filter(k))
+            self._filter_group.addButton(button)
+            self._filter_buttons[key] = button
+            bar.addWidget(button)
+        bar.addStretch(1)
+        return bar
+
+    def _set_filter(self, key: str) -> None:
+        self._filter = key
+        self._filter_buttons[key].setChecked(True)
+        self._proxy.set_filter(key)
+        self._update_view_state()
+
+    def _update_filter_counts(self, games: list[Game]) -> None:
+        for key, label in FILTER_OPTIONS:
+            count = sum(1 for g in games if matches_filter(g, key))
+            button = self._filter_buttons[key]
+            button.setText(f"{label}  {count}")
+            # Hiç oyunu olmayan kaynak düğmesi gösterilmez (Tümü ve Favoriler hep görünür).
+            button.setVisible(count > 0 or key in ("all", "favorites") or key == self._filter)
+
+    def open_settings(self) -> None:
+        dialog = SettingsDialog(self._db, self)
+        dialog.libraryChanged.connect(self.start_scan)
+        dialog.exec()
+
+    def _open_removed(self) -> None:
+        dialog = RemovedGamesDialog(self._db, self)
+        dialog.exec()
+        if dialog.changed:
+            self._library_changed()
+
+    def _library_changed(self) -> None:
+        """Kütüphane listesi değişti: ızgarayı ve izlemeyi güncelle."""
+        self.reload_games()
+        if self._monitor is not None:
+            self._monitor.request_reload()
+
+    # ------------------------------------------------------ güncelleme denetimi
+
+    def check_for_updates(self) -> None:
+        consent = updater.consent(self._db)
+        if consent == "":
+            self._banner.ask(
+                "PwR Hub yeni sürüm çıkınca sana haber versin mi? Günde en fazla bir kez GitHub'a "
+                "yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.",
+                "Evet, haber ver", "Hayır",
+                lambda: (self._db.set_setting(updater.KEY_ENABLED, "1"), self.check_for_updates()),
+                lambda: self._db.set_setting(updater.KEY_ENABLED, "0"),
+            )
+            return
+        if not updater.is_due(self._db) or self._update_thread is not None:
+            return
+        self._update_thread = UpdateThread(self)
+        self._update_thread.found.connect(self._on_update_result)
+        self._update_thread.finished.connect(self._update_thread.deleteLater)
+        self._update_thread.start(QThread.Priority.LowPriority)
+
+    def _on_update_result(self, latest: str) -> None:
+        self._update_thread = None
+        if not latest:
+            return   # ulaşılamadı; bir sonraki açılışta yeniden denenir
+        updater.mark_checked(self._db)
+        if not updater.is_newer(latest):
+            return
+        self._banner.ask(
+            f"Yeni sürüm çıktı: <b>PwR Hub {latest}</b>",
+            "İndirme sayfasını aç", "Sonra",
+            lambda: QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE)),
+        )
+        if not self.isVisible() and self._tray is not None:
+            self._tray.showMessage("PwR Hub güncellemesi var",
+                                   f"{latest} sürümü yayınlandı. Ayrıntılar için PwR Hub'ı aç.")
 
     # ------------------------------------------------------ sistem tepsisi
 
@@ -374,7 +457,9 @@ class MainWindow(QMainWindow):
 
     def reload_games(self) -> None:
         """Oyunları veritabanından okuyup ızgarayı yeniler."""
-        self._model.set_games(self._db.list_games(include_hidden=self._show_hidden))
+        games = self._db.list_games()
+        self._model.set_games(games)
+        self._update_filter_counts(games)
         self._model.set_running(self._running)
         self._update_view_state()
         if not self._status_timer.isActive():
@@ -435,6 +520,8 @@ class MainWindow(QMainWindow):
         if game and session:
             length = stats.format_duration(session.duration_s)
             self._flash_status(f"{game.name} oturumu kaydedildi ({length}).", 8000)
+            if not self._db.get_flag(KEY_SHOW_REPORT, True):
+                return   # kullanıcı oyun sonu raporunu kapattı
             if self.isVisible():
                 self._open_game(game, session_id)   # oyun bitince raporu göster
             else:
@@ -505,10 +592,6 @@ class MainWindow(QMainWindow):
         self._proxy.set_query(text)
         self._update_view_state()
 
-    def _toggle_show_hidden(self, checked: bool) -> None:
-        self._show_hidden = checked
-        self.reload_games()
-
     def _on_game_clicked(self, index: QModelIndex) -> None:
         game: Game | None = index.data(GAME_ROLE)
         if game is not None:
@@ -541,14 +624,16 @@ class MainWindow(QMainWindow):
         menu.addAction("İstatistikler ve performans", lambda: self._open_game(game))
         menu.addAction("Oyun klasörünü aç", lambda: self._open_folder(game))
         menu.addSeparator()
+        if game.favorite:
+            menu.addAction("Favorilerden çıkar", lambda: self._set_favorite(game, False))
+        else:
+            menu.addAction("Favorilere ekle", lambda: self._set_favorite(game, True))
+        menu.addAction("Yeniden adlandır…", lambda: self._rename(game))
         menu.addAction("Kapak resmi seç…", lambda: self._choose_cover(game))
         if game.custom_cover:
             menu.addAction("Seçilen kapağı kaldır", lambda: self._set_cover(game, ""))
         menu.addSeparator()
-        if game.hidden:
-            menu.addAction("Kütüphanede göster", lambda: self._set_hidden(game, False))
-        else:
-            menu.addAction("Kütüphaneden gizle", lambda: self._set_hidden(game, True))
+        menu.addAction("Kütüphaneden kaldır…", lambda: self._remove_game(game))
         menu.exec(self._grid.viewport().mapToGlobal(pos))
 
     def _open_folder(self, game: Game) -> None:
@@ -557,11 +642,39 @@ class MainWindow(QMainWindow):
         except (launcher.LaunchError, OSError) as exc:
             QMessageBox.warning(self, "Klasör açılamadı", str(exc))
 
-    def _set_hidden(self, game: Game, hidden: bool) -> None:
-        self._db.set_hidden(game.id, hidden)
+    def _set_favorite(self, game: Game, favorite: bool) -> None:
+        self._db.set_favorite(game.id, favorite)
         self.reload_games()
-        if hidden:
-            self._flash_status(f"{game.name} gizlendi. Geri getirmek için ⋯ menüsünü kullan.")
+        self._flash_status(f"{game.name} favorilere eklendi." if favorite
+                           else f"{game.name} favorilerden çıkarıldı.")
+
+    def _rename(self, game: Game) -> None:
+        name, ok = QInputDialog.getText(
+            self, "Yeniden adlandır",
+            f"Yeni ad (boş bırakırsan bulunan ada döner: {game.original_name}):",
+            text=game.name,
+        )
+        if not ok:
+            return
+        self._db.rename_game(game.id, "" if name.strip() == game.original_name else name)
+        self._covers.clear()   # kapaksız oyunların kartında ad yazıyor
+        self._library_changed()
+
+    def _remove_game(self, game: Game) -> None:
+        dialog = RemoveGameDialog(game, self)
+        if dialog.exec() != RemoveGameDialog.DialogCode.Accepted:
+            return
+        self._db.set_removed(game.id, True, delete_history=dialog.delete_history.isChecked())
+        self._library_changed()
+        if self._pages.currentIndex() == 1:
+            self._stats.refresh()
+        self._flash_status(f"{game.name} kütüphaneden kaldırıldı. Geri getirmek için ⋯ → "
+                           "Kaldırılan oyunlar.", 6000)
+
+    def _set_hidden(self, game: Game, hidden: bool) -> None:
+        """Eski adı (0.1 sürümü); yalnızca uyumluluk için."""
+        self._db.set_removed(game.id, hidden)
+        self._library_changed()
 
     def _choose_cover(self, game: Game) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -590,6 +703,7 @@ class MainWindow(QMainWindow):
         path = QFileDialog.getExistingDirectory(self, "Oyun klasörünü seç")
         if path:
             self._db.add_manual_path(str(Path(path)), "folder")
+            self._db.restore_manual_under(str(Path(path)))   # daha önce kaldırıldıysa geri gelsin
             self._flash_status("Klasör eklendi, oyunlar aranıyor…")
             self.start_scan()
 
@@ -599,6 +713,7 @@ class MainWindow(QMainWindow):
         )
         if path:
             self._db.add_manual_path(str(Path(path)), "exe")
+            self._db.restore_manual_under(str(Path(path)))
             self.start_scan()
 
     def _manage_paths(self) -> None:
@@ -610,7 +725,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         # Pencere kapatılınca tepside çalışmaya devam et (oturumlar kaydedilsin).
         if (not self._quitting and self._tray is not None
-                and self._db.get_flag("close_to_tray", True)):
+                and self._db.get_flag(KEY_CLOSE_TO_TRAY, True)):
             event.ignore()
             self.hide()
             # Pencere görünmezken kapak resimlerini bellekte tutmaya gerek yok.
@@ -627,6 +742,8 @@ class MainWindow(QMainWindow):
         if self._scan_thread is not None:
             self._scan_thread.wait(5000)
         # İzlemeyi durdur; süren oturum varsa son hâliyle kaydedilir.
+        if self._update_thread is not None:
+            self._update_thread.wait(7000)
         if self._monitor is not None:
             self._monitor.stop()
             self._monitor.wait(5000)

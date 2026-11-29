@@ -37,7 +37,11 @@ class Game:
     cover_path: str = ""     # tarayıcının yerelde bulduğu kapak resmi
     custom_cover: str = ""   # kullanıcının seçtiği kapak (varsa bu kullanılır)
     installed: bool = True   # son taramada bulundu mu
-    hidden: bool = False     # kullanıcı kütüphaneden gizledi mi
+    hidden: bool = False     # eski sürümlerden kalan alan (artık `removed` kullanılır)
+    removed: bool = False    # kullanıcı kütüphaneden kaldırdı mı
+    favorite: bool = False   # favorilere eklendi mi
+    custom_name: str = ""    # kullanıcının verdiği ad (boşsa taramada bulunan ad)
+    original_name: str = ""  # taramada bulunan ad
     added_at: str = ""       # ISO tarih (kütüphaneye ilk eklenme)
     last_launched_at: str = ""  # ISO tarih (PwR Hub'dan son başlatma)
     id: int | None = None    # veritabanı kimliği

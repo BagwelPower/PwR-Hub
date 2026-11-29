@@ -87,11 +87,15 @@ _MIGRATIONS = [
     ("samples", "gpu_mem", "REAL"),
     ("samples", "game_gpu_mem", "REAL NOT NULL DEFAULT 0"),
     ("samples", "gpu_temp", "REAL"),
+    ("games", "removed", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "custom_name", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 _GAME_COLUMNS = (
     "g.id, g.source, g.source_id, g.name, g.install_dir, g.exe_path, g.launch_uri, "
     "g.cover_path, g.custom_cover, g.installed, g.hidden, g.added_at, g.last_launched_at, "
+    "g.removed, g.favorite, g.custom_name, "
     "COALESCE(st.total_seconds, 0) AS total_seconds, "
     "COALESCE(st.session_count, 0) AS session_count, "
     "COALESCE(st.last_played_at, '') AS last_played_at"
@@ -139,10 +143,16 @@ class Database:
         # bozulmaz; yalnızca elektrik kesilirse son birkaç saniye kaybolabilir.
         self.conn.execute("PRAGMA synchronous = NORMAL")
         self.conn.executescript(_SCHEMA)
+        added = set()
         for table, column, definition in _MIGRATIONS:
             existing = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
             if column not in existing:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                added.add(column)
+        if "removed" in added:
+            # 0.1 sürümündeki "gizle" ile 0.2'deki "kaldır" aynı işi görür;
+            # gizlenmiş oyunlar kaldırılmış olarak taşınır.
+            self.conn.execute("UPDATE games SET removed = 1 WHERE hidden = 1")
         self.conn.commit()
 
     def close(self) -> None:
@@ -156,7 +166,11 @@ class Database:
             id=row["id"],
             source=row["source"],
             source_id=row["source_id"],
-            name=row["name"],
+            name=row["custom_name"] or row["name"],
+            original_name=row["name"],
+            custom_name=row["custom_name"],
+            removed=bool(row["removed"]),
+            favorite=bool(row["favorite"]),
             install_dir=row["install_dir"],
             exe_path=row["exe_path"],
             launch_uri=row["launch_uri"],
@@ -172,11 +186,19 @@ class Database:
         )
 
     def list_games(self, include_hidden: bool = False) -> list[Game]:
-        """Kurulu oyunları döndürür (varsayılan olarak gizlenenler hariç)."""
-        sql = f"SELECT {_GAME_COLUMNS} {_GAME_FROM} WHERE g.installed = 1"
-        if not include_hidden:
-            sql += " AND g.hidden = 0"
-        sql += " ORDER BY g.name COLLATE NOCASE"
+        """Kütüphanedeki kurulu oyunlar (kaldırılanlar hariç).
+
+        `include_hidden` eski sürümlerle uyumluluk için duruyor; kaldırılan
+        oyunlar için `list_removed_games()` kullanılır.
+        """
+        sql = (f"SELECT {_GAME_COLUMNS} {_GAME_FROM} WHERE g.installed = 1 AND g.removed = 0 "
+               "ORDER BY COALESCE(NULLIF(g.custom_name, ''), g.name) COLLATE NOCASE")
+        return [self._row_to_game(r) for r in self.conn.execute(sql)]
+
+    def list_removed_games(self) -> list[Game]:
+        """Kullanıcının kütüphaneden kaldırdığı oyunlar (geri getirmek için)."""
+        sql = (f"SELECT {_GAME_COLUMNS} {_GAME_FROM} WHERE g.removed = 1 "
+               "ORDER BY COALESCE(NULLIF(g.custom_name, ''), g.name) COLLATE NOCASE")
         return [self._row_to_game(r) for r in self.conn.execute(sql)]
 
     def get_game(self, game_id: int) -> Game | None:
@@ -235,8 +257,45 @@ class Database:
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 
     def set_hidden(self, game_id: int, hidden: bool) -> None:
+        """Eski adı; `set_removed` ile aynı işi yapar."""
+        self.set_removed(game_id, hidden)
+
+    def set_removed(self, game_id: int, removed: bool, delete_history: bool = False) -> None:
+        """Oyunu kütüphaneden kaldırır ya da geri getirir.
+
+        Oyun satırı silinmez: silinseydi bir sonraki taramada oyun yeniden
+        bulunup kütüphaneye geri gelirdi. Kaldırılan oyun izlenmez ve
+        istatistiklerde listelenmez. `delete_history` verilirse oynama geçmişi
+        ve performans kayıtları da kalıcı olarak silinir.
+        """
         with self.conn:
-            self.conn.execute("UPDATE games SET hidden = ? WHERE id = ?", (int(hidden), game_id))
+            self.conn.execute(
+                "UPDATE games SET removed = ?, hidden = 0 WHERE id = ?", (int(removed), game_id))
+            if removed and delete_history:
+                self.conn.execute(
+                    "DELETE FROM samples WHERE session_id IN "
+                    "(SELECT id FROM sessions WHERE game_id = ?)", (game_id,))
+                self.conn.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
+
+    def restore_manual_under(self, path: str) -> None:
+        """Kullanıcı bir klasörü ya da .exe'yi yeniden eklediğinde, oradaki daha
+        önce kaldırılmış oyunları kütüphaneye geri getirir."""
+        base = _norm(path)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE games SET removed = 0 WHERE source = ? AND (source_id = ? OR source_id LIKE ?)",
+                (SOURCE_MANUAL, base, base.rstrip(os.sep) + os.sep + "%"),
+            )
+
+    def set_favorite(self, game_id: int, favorite: bool) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE games SET favorite = ? WHERE id = ?", (int(favorite), game_id))
+
+    def rename_game(self, game_id: int, name: str) -> None:
+        """Oyuna kullanıcının seçtiği adı verir; boş ad taramadaki ada döndürür."""
+        with self.conn:
+            self.conn.execute(
+                "UPDATE games SET custom_name = ? WHERE id = ?", (name.strip(), game_id))
 
     def set_custom_cover(self, game_id: int, path: str) -> None:
         with self.conn:
@@ -338,10 +397,11 @@ class Database:
         return [self._row_to_session(r) for r in self.conn.execute(sql, args)]
 
     def top_games(self, limit: int = 10) -> list[Game]:
-        """En çok oynanan oyunlar (kaldırılmış olanlar dahil, gizlenenler hariç)."""
+        """En çok oynanan oyunlar (bilgisayardan silinmiş olanlar dahil,
+        kütüphaneden kaldırılanlar hariç)."""
         sql = (
             f"SELECT {_GAME_COLUMNS} {_GAME_FROM} "
-            "WHERE st.total_seconds > 0 AND g.hidden = 0 "
+            "WHERE st.total_seconds > 0 AND g.removed = 0 "
             "ORDER BY st.total_seconds DESC LIMIT ?"
         )
         return [self._row_to_game(r) for r in self.conn.execute(sql, (limit,))]
@@ -378,6 +438,54 @@ class Database:
             data["ts"] = datetime.fromisoformat(data["ts"])
             samples.append(Sample(**data))
         return samples
+
+    # ------------------------------------------------------- veri yönetimi
+
+    def export_sessions(self) -> list[dict]:
+        """Bütün oturumlar (eskiden yeniye), dışa aktarma için."""
+        rows = self.conn.execute(
+            """
+            SELECT COALESCE(NULLIF(g.custom_name, ''), g.name) AS game, g.source,
+                   s.started_at, s.ended_at, s.duration_s, s.strain_score
+            FROM sessions s JOIN games g ON g.id = s.game_id
+            ORDER BY s.started_at
+            """
+        )
+        return [dict(r) for r in rows]
+
+    def count_samples_before(self, cutoff: datetime) -> tuple[int, int]:
+        """Verilen tarihten önce biten oturumların (oturum, ölçüm) sayısı."""
+        row = self.conn.execute(
+            """
+            SELECT COUNT(DISTINCT s.id) AS sessions, COUNT(m.session_id) AS samples
+            FROM sessions s JOIN samples m ON m.session_id = s.id
+            WHERE s.ended_at < ?
+            """,
+            (cutoff.isoformat(timespec="seconds"),),
+        ).fetchone()
+        return row["sessions"], row["samples"]
+
+    def delete_samples_before(self, cutoff: datetime) -> int:
+        """Eski oturumların ayrıntılı performans ölçümlerini siler.
+
+        Oturumlar, süreler ve zorlanma notları korunur; yalnızca grafiklerin
+        çizildiği ölçümler gider. Silinen ölçüm sayısını döndürür.
+        """
+        with self.conn:
+            cur = self.conn.execute(
+                "DELETE FROM samples WHERE session_id IN "
+                "(SELECT id FROM sessions WHERE ended_at < ?)",
+                (cutoff.isoformat(timespec="seconds"),),
+            )
+        self.conn.execute("VACUUM")   # boşalan yeri diske geri ver
+        return cur.rowcount
+
+    def size_bytes(self) -> int:
+        """Veritabanının diskte kapladığı yer."""
+        row = self.conn.execute(
+            "SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()"
+        ).fetchone()
+        return int(row["size"])
 
     # ------------------------------------------------------------------ ayarlar
 

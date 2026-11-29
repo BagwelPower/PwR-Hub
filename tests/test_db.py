@@ -29,17 +29,120 @@ def test_sync_adds_updates_and_marks_missing(db):
 
 
 def test_user_choices_survive_rescan(db):
-    db.sync_source(SOURCE_STEAM, [steam("1", "A", cover_path="steam.jpg")])
-    game = db.list_games()[0]
-    db.set_hidden(game.id, True)
-    db.set_custom_cover(game.id, "benim.png")
-    db.mark_launched(game.id)
+    db.sync_source(SOURCE_STEAM, [steam("1", "A", cover_path="steam.jpg"), steam("2", "B")])
+    a, b = db.list_games()
+    db.set_custom_cover(a.id, "benim.png")
+    db.mark_launched(a.id)
+    db.set_favorite(a.id, True)
+    db.rename_game(a.id, "  Benim Oyunum ")
+    db.set_removed(b.id, True)
 
-    db.sync_source(SOURCE_STEAM, [steam("1", "A", cover_path="steam2.jpg")])
-    assert db.list_games() == []
-    game = db.list_games(include_hidden=True)[0]
-    assert game.hidden and game.effective_cover == "benim.png" and game.last_launched_at
+    db.sync_source(SOURCE_STEAM, [steam("1", "A Yeni", cover_path="steam2.jpg"), steam("2", "B")])
+    [game] = db.list_games()                       # kaldırılan B taramayla geri gelmez
+    assert game.name == "Benim Oyunum" and game.original_name == "A Yeni"
+    assert game.favorite and game.effective_cover == "benim.png" and game.last_launched_at
     assert game.cover_path == "steam2.jpg"
+    assert [g.name for g in db.list_removed_games()] == ["B"]
+
+    db.rename_game(a.id, "")                       # boş ad: taramadaki ada döner
+    db.set_removed(b.id, False)
+    assert sorted(g.name for g in db.list_games()) == ["A Yeni", "B"]
+
+
+def test_remove_keeps_or_deletes_history(db):
+    from datetime import datetime, timedelta
+
+    from pwrhub.models import Sample
+
+    db.sync_source(SOURCE_STEAM, [steam("1", "A"), steam("2", "B")])
+    a, b = db.list_games()
+    start = datetime(2026, 11, 1, 20, 0)
+    for game in (a, b):
+        sid = db.start_session(game.id, start)
+        db.touch_session(sid, start + timedelta(hours=1))
+        db.add_sample(sid, Sample(start, 10, 20, 5))
+
+    db.set_removed(a.id, True)                     # geçmiş korunur
+    db.set_removed(b.id, True, delete_history=True)
+    assert [s.game_id for s in db.list_sessions()] == [a.id]
+    assert db.get_game(a.id).total_seconds == 3600 and db.get_game(b.id).session_count == 0
+    assert db.top_games() == []                    # kaldırılanlar listede görünmez
+    assert db.conn.execute("SELECT COUNT(*) FROM samples").fetchone()[0] == 1
+
+
+def test_hidden_games_from_old_version_become_removed(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "eski.db"
+    old = sqlite3.connect(path)   # 0.1 sürümündeki oyun tablosu
+    old.execute("""CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL,
+        source_id TEXT NOT NULL, name TEXT NOT NULL, install_dir TEXT NOT NULL DEFAULT '',
+        exe_path TEXT NOT NULL DEFAULT '', launch_uri TEXT NOT NULL DEFAULT '',
+        cover_path TEXT NOT NULL DEFAULT '', custom_cover TEXT NOT NULL DEFAULT '',
+        installed INTEGER NOT NULL DEFAULT 1, hidden INTEGER NOT NULL DEFAULT 0,
+        added_at TEXT NOT NULL, last_launched_at TEXT NOT NULL DEFAULT '', UNIQUE (source, source_id))""")
+    old.execute("INSERT INTO games (source, source_id, name, hidden, added_at) VALUES ('steam', '1', 'Gizli', 1, 'x')")
+    old.execute("INSERT INTO games (source, source_id, name, hidden, added_at) VALUES ('steam', '2', 'Açık', 0, 'x')")
+    old.commit()
+    old.close()
+
+    db = Database(path)
+    assert [g.name for g in db.list_games()] == ["Açık"]
+    assert [g.name for g in db.list_removed_games()] == ["Gizli"]
+    db.close()
+    again = Database(path)                         # ikinci açılışta taşıma tekrar çalışmaz
+    again.set_removed(again.list_removed_games()[0].id, False)
+    again.close()
+    assert len(Database(path).list_games()) == 2
+
+
+def test_readding_a_folder_restores_removed_games(db, tmp_path):
+    from pwrhub.library import scan_manual
+
+    make_exe(tmp_path / "Oyunlar" / "Celeste" / "Celeste.exe")
+    make_exe(tmp_path / "Oyunlar" / "Hades" / "Hades.exe")
+    db.add_manual_path(str(tmp_path / "Oyunlar"), "folder")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    celeste = next(g for g in db.list_games() if g.name == "Celeste")
+    db.set_removed(celeste.id, True)
+    db.restore_manual_under(str(tmp_path / "Başka"))     # ilgisiz yol: değişmez
+    assert len(db.list_games()) == 1
+    db.restore_manual_under(str(tmp_path / "Oyunlar"))
+    assert len(db.list_games()) == 2
+
+
+def test_export_csv_and_cleanup_old_samples(db, tmp_path):
+    from datetime import datetime, timedelta
+
+    from pwrhub.export import write_sessions_csv
+    from pwrhub.models import Sample
+
+    db.sync_source(SOURCE_STEAM, [steam("1", "Çınar Vadisi")])
+    game = db.list_games()[0]
+    old = datetime(2026, 1, 5, 20, 0)
+    new = datetime(2026, 11, 20, 21, 30)
+    for start, minutes, score in ((old, 90, 12), (new, 45, None)):
+        sid = db.start_session(game.id, start)
+        db.touch_session(sid, start + timedelta(minutes=minutes))
+        db.set_session_score(sid, score)
+        for i in range(10):
+            db.add_sample(sid, Sample(start + timedelta(seconds=3 * i), 10, 20, 5))
+
+    path = tmp_path / "gecmis.csv"
+    assert write_sessions_csv(db, path) == 2
+    raw = path.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")          # Excel Türkçe harfleri doğru göstersin
+    lines = raw.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Oyun;Kaynak;Başlangıç;Bitiş;Süre (dakika);Zorlanma notu"
+    assert lines[1] == "Çınar Vadisi;Steam;2026-01-05 20:00;2026-01-05 21:30;90;12"
+    assert lines[2].endswith(";45;")
+
+    cutoff = datetime(2026, 6, 1)
+    assert db.count_samples_before(cutoff) == (1, 10)
+    assert db.delete_samples_before(cutoff) == 10
+    assert db.count_samples_before(cutoff) == (0, 0)
+    assert len(db.list_sessions()) == 2 and db.list_sessions()[1].strain_score == 12   # notlar korunur
+    assert db.size_bytes() > 0
 
 
 def test_manual_games_skip_steam_duplicates(db, tmp_path):

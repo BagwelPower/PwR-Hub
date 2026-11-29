@@ -23,6 +23,8 @@ def window(tmp_path, monkeypatch):
     monkeypatch.setattr(MainWindow, "start_scan", lambda self: None)
     monkeypatch.setattr(MainWindow, "start_monitor", lambda self: None)
     monkeypatch.setattr(MainWindow, "setup_tray", lambda self: None)
+    # Testler internete çıkmasın.
+    monkeypatch.setattr("pwrhub.updater.fetch_latest", lambda timeout=6.0: None)
     db_path = tmp_path / "ui.db"
     db = Database(db_path)
     db.sync_source(SOURCE_STEAM, [
@@ -77,12 +79,52 @@ def test_click_launches_once(window, monkeypatch):
     assert names(window)[0] == "Celeste"
 
 
-def test_hide_and_show_hidden(window):
+def test_remove_and_restore_game(window, monkeypatch):
+    from pwrhub.ui import main_window
+
     game = window._proxy.index(0, 0).data(GAME_ROLE)
-    window._set_hidden(game, True)
-    assert "Celeste" not in names(window)
-    window._toggle_show_hidden(True)
+    # Onay penceresinde "Vazgeç": hiçbir şey değişmez.
+    monkeypatch.setattr(main_window.RemoveGameDialog, "exec", lambda self: 0)
+    window._remove_game(game)
     assert "Celeste" in names(window)
+
+    monkeypatch.setattr(main_window.RemoveGameDialog, "exec", lambda self: 1)
+    window._remove_game(game)
+    assert "Celeste" not in names(window)
+    assert "kaldırıldı" in window._status.text()
+    assert [g.name for g in window._db.list_removed_games()] == ["Celeste"]
+
+    from pwrhub.ui.library_dialogs import RemovedGamesDialog
+    dialog = RemovedGamesDialog(window._db)
+    assert dialog._list.count() == 1
+    dialog._restore()
+    assert dialog.changed and dialog._list.isHidden()
+    window._library_changed()
+    assert "Celeste" in names(window)
+
+
+def test_favorites_filter_and_rename(window, monkeypatch):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    window._set_favorite(hades, True)
+    assert window._filter_buttons["favorites"].text() == "Favoriler  1"
+    assert window._filter_buttons["epic"].isHidden()          # Epic oyunu yok
+    window._set_filter("favorites")
+    assert names(window) == ["Hades"]
+    window._set_filter("all")
+    assert len(names(window)) == 5
+
+    window._set_filter("favorites")
+    window._set_favorite(window._db.get_game(hades.id), False)
+    assert names(window) == [] and window._stack.currentIndex() == 1
+    window._set_filter("all")
+
+    monkeypatch.setattr("pwrhub.ui.main_window.QInputDialog.getText",
+                        lambda *a, **k: ("Yeraltı Macerası", True))
+    window._rename(hades)
+    assert "Yeraltı Macerası" in names(window) and "Hades" not in names(window)
+    monkeypatch.setattr("pwrhub.ui.main_window.QInputDialog.getText", lambda *a, **k: ("", True))
+    window._rename(window._db.get_game(hades.id))
+    assert "Hades" in names(window)
 
 
 # ---------------------------------------------------- 2. ve 3. aşama ekranları
@@ -221,3 +263,74 @@ def test_cover_cache_is_bounded(window):
     cache.get(games[3])
     kept = {key[1] for key in cache._cache}
     assert kept == {"0", "2", "3"} and len(cache._cache) == 3
+
+
+def test_settings_dialog_saves_preferences(window, tmp_path, monkeypatch):
+    from pwrhub import updater
+    from pwrhub.ui.settings_dialog import KEY_CLOSE_TO_TRAY, KEY_SHOW_REPORT, SettingsDialog
+
+    dialog = SettingsDialog(window._db)
+    assert dialog.tray.isChecked() and dialog.report.isChecked() and not dialog.updates.isChecked()
+    dialog.tray.setChecked(False)
+    dialog.report.setChecked(False)
+    dialog.updates.setChecked(True)
+    assert window._db.get_flag(KEY_CLOSE_TO_TRAY, True) is False
+    assert window._db.get_flag(KEY_SHOW_REPORT, True) is False
+    assert updater.consent(window._db) == "1"
+    assert "0 oturum" in dialog.usage.text()
+
+    target = tmp_path / "disari.csv"
+    monkeypatch.setattr("pwrhub.ui.settings_dialog.QFileDialog.getSaveFileName",
+                        lambda *a, **k: (str(target), ""))
+    monkeypatch.setattr("pwrhub.ui.settings_dialog.QMessageBox.information", lambda *a, **k: None)
+    dialog._export()
+    assert target.read_text(encoding="utf-8-sig").startswith("Oyun;Kaynak")
+
+
+def test_report_popup_can_be_turned_off(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    window._db.set_flag("show_report", False)
+    session_id = add_session(window._db, hades.id, 40, with_samples=True)
+    window._on_session_ended(hades.id, session_id)
+    assert window._dialogs == [] and "kaydedildi" in window._status.text()
+
+
+def test_update_banner_flow(window, monkeypatch):
+    from pwrhub import updater
+
+    # İlk açılış: izin sorulur, internete çıkılmaz.
+    started = []
+    monkeypatch.setattr("pwrhub.ui.main_window.UpdateThread.start", lambda self, *a: started.append(1))
+    window.check_for_updates()
+    assert window._banner.isVisible() and "haber versin mi" in window._banner.text.text()
+    window._banner.no.click()
+    assert not window._banner.isVisible() and updater.consent(window._db) == "0"
+    window.check_for_updates()
+    assert started == [] and not window._banner.isVisible()
+
+    # İzin verildi: arka planda denetim başlar; yeni sürüm varsa şerit görünür.
+    window._db.set_setting(updater.KEY_ENABLED, "1")
+    window.check_for_updates()
+    assert started == [1]
+    window._on_update_result("v99.0.0")
+    assert window._banner.isVisible() and "v99.0.0" in window._banner.text.text()
+    assert updater.is_due(window._db) is False                 # bugün yeniden sorulmaz
+    opened = []
+    monkeypatch.setattr("pwrhub.ui.main_window.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
+    window._banner.yes.click()
+    assert opened == [updater.RELEASES_PAGE] and not window._banner.isVisible()
+
+    window._on_update_result("v0.0.1")                          # eski sürüm: şerit çıkmaz
+    assert not window._banner.isVisible()
+
+
+def test_game_dialog_overview_tab(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    add_session(window._db, hades.id, 90)
+    add_session(window._db, hades.id, 40, with_samples=True)
+    dialog = GameDialog(window._db, window._db.get_game(hades.id))
+    assert dialog._tabs.currentIndex() == 0                     # oturum seçilmeden açılınca genel bakış
+    assert len(dialog._days._bars) == 30 and sum(b.seconds for b in dialog._days._bars) == 130 * 60
+    assert [score for _when, score in dialog._scores._points] == [80]
+    assert dialog._tabs.tabText(1) == "Oturumlar (2)"
+    dialog.close()

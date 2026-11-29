@@ -366,3 +366,102 @@ class LineChart(QWidget):
 
     def leaveEvent(self, _event) -> None:
         self._set_hover(-1)
+
+
+class ScoreChart(QWidget):
+    """Oturumların zorlanma notu (0-100), eskiden yeniye.
+
+    Her nokta bir oturumdur ve notun düzeyine göre renklenir; düzey rengi
+    hiçbir zaman tek başına bilgi taşımaz: üzerine gelince etiket yazılır.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._points: list[tuple[datetime, int]] = []
+        self._hover = -1
+        self.setMinimumHeight(210)
+        self.setMouseTracking(True)
+
+    def set_points(self, points: list[tuple[datetime, int]]) -> None:
+        self._points = points
+        self._hover = -1
+        self.update()
+
+    def _plot(self) -> QRectF:
+        return QRectF(44, 12, self.width() - 44 - 18, self.height() - 12 - 26)
+
+    def _xy(self, index: int, plot: QRectF) -> QPointF:
+        count = len(self._points)
+        x = plot.center().x() if count == 1 else plot.left() + index / (count - 1) * plot.width()
+        return QPointF(x, plot.bottom() - self._points[index][1] / 100 * plot.height())
+
+    def paintEvent(self, _event) -> None:
+        from pwrhub import report
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        plot = self._plot()
+        painter.setFont(_font(self, 11))
+        for value in (0, 25, 50, 75, 100):
+            y = plot.bottom() - value / 100 * plot.height()
+            painter.setPen(QPen(QColor(style.GRID), 1))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            painter.setPen(QColor(style.TEXT_MUTED))
+            painter.drawText(QRectF(0, y - 9, plot.left() - 8, 18),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(value))
+        if not self._points:
+            painter.setPen(QColor(style.TEXT_MUTED))
+            painter.setFont(_font(self, 13))
+            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Performans kaydı olan oturum yok")
+            return
+
+        # İlk ve son oturumun tarihi
+        painter.setPen(QColor(style.TEXT_MUTED))
+        first, last = self._points[0][0], self._points[-1][0]
+        painter.drawText(QRectF(plot.left(), plot.bottom() + 6, 120, 18),
+                         Qt.AlignmentFlag.AlignLeft, format_short(first))
+        if len(self._points) > 1:
+            painter.drawText(QRectF(plot.right() - 120, plot.bottom() + 6, 120, 18),
+                             Qt.AlignmentFlag.AlignRight, format_short(last))
+
+        line = QPainterPath()
+        for i in range(len(self._points)):
+            point = self._xy(i, plot)
+            line.lineTo(point) if i else line.moveTo(point)
+        painter.setPen(QPen(QColor(style.TEXT_MUTED), 2, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(line)
+        for i, (_when, score) in enumerate(self._points):
+            _label, level = report.score_level(score)
+            radius = 7 if i == self._hover else 5
+            painter.setPen(QPen(QColor(style.SURFACE), 2))
+            painter.setBrush(QColor(style.STATUS[level]))
+            painter.drawEllipse(self._xy(i, plot), radius, radius)
+
+    def mouseMoveEvent(self, event) -> None:
+        from pwrhub import report
+
+        if not self._points:
+            return
+        plot = self._plot()
+        x = event.position().x()
+        index = min(range(len(self._points)), key=lambda i: abs(self._xy(i, plot).x() - x))
+        if index != self._hover:
+            self._hover = index
+            self.update()
+        when, score = self._points[index]
+        label, _level = report.score_level(score)
+        QToolTip.showText(event.globalPosition().toPoint(),
+                          f"{format_short(when)} {when:%H:%M}\nZorlanma notu {score} · {label}", self)
+
+    def leaveEvent(self, _event) -> None:
+        self._hover = -1
+        self.update()
+
+
+_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+
+
+def format_short(moment: datetime) -> str:
+    """'3 Kas' biçiminde kısa tarih."""
+    return f"{moment.day} {_MONTHS[moment.month - 1]}"

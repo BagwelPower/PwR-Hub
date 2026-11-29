@@ -6,6 +6,7 @@ ekranda görünen kartlar çizilir, bu yüzden kaydırma akıcı kalır.
 
 from __future__ import annotations
 
+import math
 import re
 
 from PySide6.QtCore import (
@@ -27,6 +28,24 @@ from pwrhub.ui import style
 from pwrhub.ui.covers import CoverCache
 
 GAME_ROLE = Qt.ItemDataRole.UserRole + 1
+
+# Kütüphane filtreleri: (anahtar, arayüzde görünen ad)
+FILTER_OPTIONS = [
+    ("all", "Tümü"),
+    ("favorites", "Favoriler"),
+    ("steam", "Steam"),
+    ("epic", "Epic Games"),
+    ("manual", "Elle eklenen"),
+]
+
+
+def matches_filter(game: Game, key: str) -> bool:
+    """Oyun seçilen filtreye uyuyor mu?"""
+    if key == "all":
+        return True
+    if key == "favorites":
+        return game.favorite
+    return game.source == key
 RUNNING_ROLE = Qt.ItemDataRole.UserRole + 2   # oyun şu an açık mı
 
 # Sıralama seçenekleri: (anahtar, arayüzde görünen ad)
@@ -92,11 +111,12 @@ class GameListModel(QAbstractListModel):
 
 
 class GameFilterProxy(QSortFilterProxyModel):
-    """Arama kutusuna göre süzer, seçilen ölçüte göre sıralar."""
+    """Arama kutusuna ve seçilen filtreye göre süzer, seçilen ölçüte göre sıralar."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._query = ""
+        self._filter = "all"
         self._sort_key = "name_asc"
         self.setDynamicSortFilter(True)
         self.sort(0)
@@ -105,15 +125,19 @@ class GameFilterProxy(QSortFilterProxyModel):
         self._query = fold(text)
         self.invalidate()
 
+    def set_filter(self, key: str) -> None:
+        self._filter = key
+        self.invalidate()
+
     def set_sort_key(self, key: str) -> None:
         self._sort_key = key
         self.invalidate()
 
     def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
-        if not self._query:
-            return True
         game: Game = self.sourceModel().index(row, 0, parent).data(GAME_ROLE)
-        return self._query in fold(game.name)
+        if not matches_filter(game, self._filter):
+            return False
+        return not self._query or self._query in fold(game.name)
 
     def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
         a: Game = left.data(GAME_ROLE)
@@ -131,6 +155,17 @@ class GameFilterProxy(QSortFilterProxyModel):
         if key == "source" and a.source != b.source:
             return a.source_label < b.source_label
         return name_a < name_b
+
+
+def star_polygon(center: QPointF, outer: float, inner: float) -> QPolygonF:
+    """Beş köşeli yıldız."""
+    points = []
+    for i in range(10):
+        radius = outer if i % 2 == 0 else inner
+        angle = math.pi / 2 + i * math.pi / 5
+        points.append(QPointF(center.x() + radius * math.cos(angle),
+                              center.y() - radius * math.sin(angle)))
+    return QPolygonF(points)
 
 
 class GameCardDelegate(QStyledItemDelegate):
@@ -172,6 +207,15 @@ class GameCardDelegate(QStyledItemDelegate):
         )
         dpr = painter.device().devicePixelRatioF()
         painter.drawPixmap(cover_rect.topLeft(), self._covers.get(game, dpr))
+
+        # Favori yıldızı (kapağın sağ üst köşesi)
+        if game.favorite:
+            center = QPointF(cover_rect.right() - 22, cover_rect.top() + 22)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(11, 16, 27, 210))
+            painter.drawEllipse(center, 17, 17)
+            painter.setBrush(QColor(style.ACCENT))
+            painter.drawPolygon(star_polygon(center, 10, 4.3))
 
         # Üzerine gelince "oynat" işareti
         if hovered:

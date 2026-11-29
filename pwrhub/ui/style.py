@@ -123,6 +123,32 @@ QPushButton#segment:checked {{
     border-color: {ACCENT_2};
     color: {TEXT};
 }}
+QFrame#banner {{
+    background: #1d1808;
+    border: 1px solid rgba(255,122,26,.55);
+    border-radius: 10px;
+}}
+QFrame#banner QLabel {{
+    background: transparent;
+}}
+QTabWidget::pane {{
+    border: none;
+}}
+QTabBar::tab {{
+    background: transparent;
+    color: {TEXT_MUTED};
+    padding: 8px 16px;
+    margin-right: 6px;
+    border-radius: 8px;
+    font-weight: 600;
+}}
+QTabBar::tab:selected {{
+    background: {SURFACE};
+    color: {ACCENT};
+}}
+QTabBar::tab:hover {{
+    color: {TEXT};
+}}
 QFrame#card {{
     background: {SURFACE};
     border: 1px solid {BORDER};

@@ -178,3 +178,11 @@ def test_engine_shutdown_closes_running_session(engine):
     eng.shutdown()
     assert eng.active == {}
     assert db.list_sessions()[0].duration_s == 60
+
+
+def test_removed_game_is_not_tracked(engine):
+    eng, db, scanner, _system = engine
+    db.set_removed(db.list_games()[0].id, True)
+    eng.reload_games()
+    scanner.procs = [ProcInfo(10, "Hades.exe", "/lib/Hades/Hades.exe")]
+    assert eng.tick(at(0)) == [] and eng.active == {}

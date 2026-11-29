@@ -174,3 +174,11 @@ def test_format_date():
     assert stats.format_date(datetime(2026, 11, 15, 9, 5), today) == "Dün 09:05"
     assert stats.format_date(datetime(2026, 11, 3, 9, 5), today) == "3 Kas"
     assert stats.format_date(datetime(2025, 1, 3, 9, 5), today) == "3 Oca 2025"
+
+
+def test_daily_bars_with_day_numbers():
+    today = date(2026, 11, 16)
+    bars = stats.daily_bars([session(datetime(2026, 11, 2, 20, 0), 30)], days=30, today=today,
+                            day_numbers=True)
+    assert len(bars) == 30 and bars[0].label == "18" and bars[-1].label == "16"
+    assert [b.seconds for b in bars if b.seconds] == [1800] and bars[15].detail.startswith("2 Kas")

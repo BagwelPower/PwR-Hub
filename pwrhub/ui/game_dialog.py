@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QScrollArea,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -19,7 +20,7 @@ from pwrhub import report, stats
 from pwrhub.db import Database
 from pwrhub.models import Game, Session
 from pwrhub.ui import style
-from pwrhub.ui.charts import LineChart
+from pwrhub.ui.charts import BarChart, LineChart, ScoreChart
 from pwrhub.ui.widgets import Card, StatTile, tile_row
 
 _TABLE_ROWS = report.RESOURCES                        # tablodaki satırlar
@@ -155,8 +156,12 @@ class GameDialog(QDialog):
         tiles[3].set_value(stats.format_duration(total / count) if count else "-")
         layout.addWidget(tile_row(tiles))
 
-        # Solda oturumlar, sağda seçilen oturumun raporu
-        body = QHBoxLayout()
+        # İki sekme: genel bakış (grafikler) ve oturumlar (seçilen oturumun raporu)
+        self._tabs = QTabWidget()
+        self._tabs.addTab(self._build_overview(), "Genel bakış")
+        sessions_tab = QWidget()
+        body = QHBoxLayout(sessions_tab)
+        body.setContentsMargins(0, 10, 0, 0)
         body.setSpacing(14)
         left = QVBoxLayout()
         left.setSpacing(8)
@@ -178,7 +183,10 @@ class GameDialog(QDialog):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(self._report)
         body.addWidget(scroll, 1)
-        layout.addLayout(body, 1)
+        self._tabs.addTab(sessions_tab, f"Oturumlar ({count})")
+        layout.addWidget(self._tabs, 1)
+        # Oyun bitince açıldıysa doğrudan o oturumun raporu; yoksa genel bakış.
+        self._tabs.setCurrentIndex(1 if session_id is not None or not count else 0)
 
         # İstenen oturumu (yoksa en yenisini) seç
         row = next((i for i, s in enumerate(self._sessions) if s.id == session_id), 0)
@@ -186,6 +194,33 @@ class GameDialog(QDialog):
             self._list.setCurrentRow(row)
         else:
             self._report.show_session(db, game, None)
+
+    def _build_overview(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 10, 0, 0)
+        layout.setSpacing(14)
+
+        days = Card("Son 30 gün")
+        self._days = BarChart()
+        self._days.setMinimumHeight(200)
+        self._days.set_bars(stats.daily_bars(self._sessions, 30, day_numbers=True))
+        days.body.addWidget(self._days)
+        layout.addWidget(days)
+
+        scores = Card("Zorlanma notu geçmişi")
+        hint = QLabel("Son 30 oturum. Not yükseliyorsa bilgisayarın bu oyunda giderek zorlanıyor demektir.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        scores.body.addWidget(hint)
+        self._scores = ScoreChart()
+        scored = [(s.started_at, s.strain_score) for s in reversed(self._sessions)
+                  if s.strain_score is not None]
+        self._scores.set_points(scored[-30:])
+        scores.body.addWidget(self._scores)
+        layout.addWidget(scores)
+        layout.addStretch(1)
+        return page
 
     @staticmethod
     def _session_text(session: Session) -> str:

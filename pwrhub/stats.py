@@ -53,15 +53,21 @@ class Bar:
     seconds: float
 
 
-def daily_bars(sessions: list[Session], days: int = 14, today: date | None = None) -> list[Bar]:
-    """Son `days` günün her biri için oynama süresi (eskiden yeniye)."""
+def daily_bars(sessions: list[Session], days: int = 14, today: date | None = None,
+               day_numbers: bool = False) -> list[Bar]:
+    """Son `days` günün her biri için oynama süresi (eskiden yeniye).
+
+    Eksen etiketi haftanın günüdür ("Pzt"); uzun aralıklarda `day_numbers`
+    ile ayın günü ("16") kullanılır.
+    """
     today = today or date.today()
     per_day = seconds_per_day(sessions)
     bars = []
     for offset in range(days - 1, -1, -1):
         day = today - timedelta(days=offset)
         long_name = f"{day.day} {_MONTHS[day.month - 1]} {_DAYS[day.weekday()]}"
-        bars.append(Bar(_DAYS[day.weekday()], long_name, per_day.get(day, 0.0)))
+        label = str(day.day) if day_numbers else _DAYS[day.weekday()]
+        bars.append(Bar(label, long_name, per_day.get(day, 0.0)))
     return bars
 
 

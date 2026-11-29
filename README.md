@@ -11,8 +11,11 @@ tek bir kütüphanede toplar ve tek tıkla başlatır. Ne kadar oynadığını k
 oyun sırasında bilgisayarının ne kadar zorlandığını ölçer ve oyun bitince
 takılmanın olası sebebini sade bir dille anlatır.
 
-**Verilerin sende kalır.** PwR Hub internete hiçbir şey göndermez; kapak
-resimleri dahil her şey bilgisayarındaki dosyalardan okunur.
+**Verilerin sende kalır.** Kütüphanen, oynama geçmişin ve performans
+kayıtların yalnızca bilgisayarında durur; kapak resimleri dahil her şey
+bilgisayarındaki dosyalardan okunur. Tek istisna isteğe bağlı güncelleme
+bildirimidir: açarsan günde en fazla bir kez GitHub'a yalnızca "en son sürüm
+hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 
 ## Ekran görüntüleri
 
@@ -21,6 +24,8 @@ resimleri dahil her şey bilgisayarındaki dosyalardan okunur.
 | ![Oyun kütüphanesi](docs/screenshots/kutuphane.png) | ![İstatistikler](docs/screenshots/istatistikler.png) |
 | **Performans raporu** | **Optimizasyon** |
 | ![Performans raporu](docs/screenshots/performans-raporu.png) | ![Optimizasyon](docs/screenshots/optimizasyon.png) |
+| **Oyun sayfası: genel bakış** | **Ayarlar** |
+| ![Oyun sayfası](docs/screenshots/genel-bakis.png) | ![Ayarlar](docs/screenshots/ayarlar.png) |
 
 > Görüntüler örnek (uydurma) oyun adları ve verilerle alınmıştır. Kendi
 > görüntülerini `docs/screenshots/` klasörüne koyup burayı güncelleyebilirsin.
@@ -33,9 +38,14 @@ resimleri dahil her şey bilgisayarındaki dosyalardan okunur.
 - Epic Games Launcher ile kurulan oyunları bulur.
 - Elle eklediğin klasörlerdeki oyunları ya da tek tek seçtiğin `.exe` dosyalarını ekler.
 - Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir.
-- Arama (Türkçe harflere duyarlı) ve sıralama: ada göre, son açılan, son eklenen, kaynağa göre.
+- Arama (Türkçe harflere duyarlı) ve sıralama: ada göre, son oynanan, en çok oynanan, son eklenen, kaynağa göre.
+- Filtreler: Tümü, Favoriler, Steam, Epic Games, Elle eklenen.
 - Karta tıklayınca oyunu başlatır.
-- Sağ tık menüsü: istatistikler, oyun klasörünü aç, kendi kapak resmini seç, oyunu gizle.
+- Sağ tık menüsü: istatistikler, oyun klasörünü aç, favorilere ekle, yeniden adlandır,
+  kendi kapak resmini seç, kütüphaneden kaldır.
+- **Kütüphaneden kaldırma:** oyun bilgisayarından silinmez, yalnızca listeden
+  çıkar ve artık izlenmez. İstersen oynama geçmişi de silinir. Kaldırılan
+  oyunlar **⋯ → Kaldırılan oyunlar** bölümünden geri getirilir.
 
 ### Oynanma istatistikleri
 
@@ -83,8 +93,18 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 - Pencereyi kapatınca PwR Hub saatin yanındaki bildirim alanında (sistem
   tepsisi) çalışmaya devam eder; oturumlar kaydedilir, oyun bitince bildirim
   gelir. Tamamen kapatmak için simgeye sağ tıkla → **Çıkış**.
-- İstersen **⋯ → Windows açılınca PwR Hub'ı başlat** ile bilgisayar açılınca
-  kendiliğinden (pencere açmadan) başlar.
+- İstersen **⋯ → Ayarlar → Windows açılınca PwR Hub'ı başlat** ile bilgisayar
+  açılınca kendiliğinden (pencere açmadan) başlar.
+
+### Ayarlar ve veriler
+
+- **⋯ → Ayarlar** penceresinde: Windows ile başlatma, arka planda çalışma, oyun
+  sonu raporu, güncelleme bildirimi.
+- Oynama geçmişini **CSV** olarak dışa aktarma (Excel'de doğrudan açılır).
+- Eski oturumların ayrıntılı performans ölçümlerini silerek yer açma; oynama
+  süreleri ve zorlanma notları korunur.
+- **Güncelleme bildirimi** (isteğe bağlı): yeni sürüm çıkınca pencerenin üstünde
+  haber verir ve indirme sayfasını açar; hiçbir şeyi kendiliğinden indirmez.
 
 ## Kurulum
 
@@ -152,7 +172,11 @@ sayfasına eklenir.
 | Kapak resmini değiştirmek | Karta sağ tıkla → **Kapak resmi seç…** |
 | Oynama sürelerini görmek | Üstteki **İstatistikler** düğmesi |
 | Bir oyunun oturumlarını ve performans raporlarını görmek | Karta sağ tıkla → **İstatistikler ve performans** |
-| Bir oyunu gizlemek / geri getirmek | Sağ tık → **Kütüphaneden gizle**; geri getirmek için **⋯ → Gizlenen oyunları göster** |
+| Bir oyunu favorilere eklemek | Sağ tık → **Favorilere ekle**; sonra üstteki **Favoriler** filtresi |
+| Oyunun adını değiştirmek | Sağ tık → **Yeniden adlandır…** |
+| Bir oyunu kütüphaneden kaldırmak | Sağ tık → **Kütüphaneden kaldır…** |
+| Kaldırılan oyunu geri getirmek | **⋯ → Kaldırılan oyunlar…** → **Geri getir** |
+| Ayarları değiştirmek | **⋯ → Ayarlar…** |
 
 **Klasör ekleme nasıl çalışır?** İçinde birçok oyun bulunan bir klasör
 (ör. `D:\Oyunlar`) eklersen her alt klasör ayrı bir oyun olarak görünür. Tek bir
@@ -280,6 +304,8 @@ pwrhub/
   boost.py          Oyun Modu: öncelikler ve güç planı (geri alınabilir)
   optimizer.py      Arka plan programlarını listeler, istenince kapatır
   autostart.py      Windows açılışında başlatma ayarı
+  updater.py        İsteğe bağlı yeni sürüm denetimi
+  export.py         Oynama geçmişini CSV'ye aktarır
   ui/               PySide6 arayüzü (ızgara, istatistik sayfası, grafikler, rapor)
   assets/           Logo dosyaları (SVG, PNG, .ico)
 tools/make_logo.py  Logoyu yeniden üretir (yalnızca logo değişecekse)
@@ -311,6 +337,10 @@ Sonraki fikirler:
 - [x] Ekran kartı kullanımı (deneysel)
 - [x] Optimizasyon sayfası ve Oyun Modu
 - [x] Ekran kartı sıcaklığı ve belleği (VRAM) (deneysel)
+- [x] Kütüphaneden kaldırma, favoriler, filtreler, yeniden adlandırma (0.2.0)
+- [x] Ayarlar penceresi, CSV dışa aktarma, eski kayıtları temizleme (0.2.0)
+- [x] Oyun sayfasında son 30 gün ve zorlanma notu geçmişi grafikleri (0.2.0)
+- [x] İsteğe bağlı güncelleme bildirimi (0.2.0)
 - [ ] İşlemci sıcaklığı
 - [ ] Oyun başına Oyun Modu ayarı
 - [x] Tek dosyalık `.exe` paketi (PyInstaller)
