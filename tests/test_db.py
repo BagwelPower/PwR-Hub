@@ -198,3 +198,31 @@ def test_store_scan_adopts_manually_added_game(db, tmp_path):
     assert game.id == manual.id and game.source == SOURCE_GOG and game.source_id == "1207664643"
     assert game.name == "Benim Witcher'ım" and game.favorite and game.total_seconds == 7200
     assert db.conn.execute("SELECT COUNT(*) FROM games").fetchone()[0] == 1
+
+
+def test_adoption_handles_subfolder_exe_and_multiple_rows(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.models import SOURCE_GOG
+    from pwrhub.scanners.folder import scan_exe
+
+    root = tmp_path / "The Witcher 3"
+    game_exe = make_exe(root / "bin" / "x64" / "witcher3.exe")
+    launcher_exe = make_exe(root / "REDprelauncher.exe")
+    db.add_manual_path(str(game_exe), "exe")
+    db.add_manual_path(str(launcher_exe), "exe")
+    db.sync_manual([scan_exe(game_exe), scan_exe(launcher_exe)])
+    rows = {g.exe_path: g for g in db.list_games()}
+    played = rows[str(game_exe)]
+    for hour, game in ((18, played), (20, played), (22, rows[str(launcher_exe)])):
+        sid = db.start_session(game.id, datetime(2026, 11, 1, hour, 0))
+        db.touch_session(sid, datetime(2026, 11, 1, hour, 30))
+
+    gog = Game(source=SOURCE_GOG, source_id="1207664643", name="The Witcher 3", install_dir=str(root),
+               exe_path=str(game_exe))
+    db.sync_source(SOURCE_GOG, [gog])
+    from pwrhub.library import scan_manual
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert game.id == played.id and game.source == SOURCE_GOG        # en çok oynanan taşındı
+    assert game.session_count == 3 and game.total_seconds == 3 * 1800  # diğerinin geçmişi eklendi

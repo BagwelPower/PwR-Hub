@@ -53,12 +53,13 @@ def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:
     socket.flush()
     socket.waitForBytesWritten(timeout_ms)
     # Karşı taraf okuyup yanıt verene kadar bekle. Hemen kapatırsak Windows'ta
-    # mesaj okunmadan bağlantıyla birlikte kaybolabiliyor.
-    socket.waitForReadyRead(timeout_ms * 2)
+    # mesaj okunmadan bağlantıyla birlikte kaybolabiliyor. Yanıt gelmezse (ilk
+    # kopya meşgul ya da takılmış) False döner; çağıran kullanıcıya bilgi verir.
+    acknowledged = socket.waitForReadyRead(timeout_ms * 2) and bytes(socket.readAll()).startswith(ACK)
     socket.disconnectFromServer()
     if socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
         socket.waitForDisconnected(timeout_ms)
-    return True
+    return acknowledged
 
 
 class InstanceServer(QObject):

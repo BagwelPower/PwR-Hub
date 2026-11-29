@@ -136,6 +136,13 @@ def _norm(path: str) -> str:
     return os.path.normcase(os.path.normpath(path)).lower() if path else ""
 
 
+def _inside(path: str, folder: str) -> bool:
+    """`path`, `folder`ün kendisi ya da onun içinde mi? (ikisi de _norm'lanmış)"""
+    if not path or not folder:
+        return False
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
 class Database:
     """Veritabanı erişimini tek yerde toplayan küçük sarmalayıcı."""
 
@@ -263,34 +270,48 @@ class Database:
                 )
 
     def _adopt_manual_rows(self, source: str, games: list[Game]) -> None:
-        """Bir mağaza oyunu, daha önce elle eklenmiş bir oyunla aynı klasördeyse
-        o satırı mağazaya taşır.
+        """Bir mağaza oyunu, daha önce elle eklenmiş oyunlarla aynı klasördeyse
+        (ya da elle eklenen .exe o klasörün içindeyse) o satırı mağazaya taşır.
 
         Böylece kullanıcı önce klasörü elle ekleyip sonra mağaza desteği
         geldiğinde (ör. GOG) oynama geçmişi, adı, kapağı ve ayarları korunur;
-        aynı oyun iki kez görünmez.
+        aynı oyun iki kez görünmez. Aynı klasörde birden çok elle eklenmiş
+        satır varsa en çok oynanan taşınır, diğerlerinin oynama geçmişi ona
+        eklenir.
         """
-        manual = {
-            _norm(row["install_dir"]): row["id"]
-            for row in self.conn.execute(
-                "SELECT id, install_dir FROM games WHERE source = ? AND install_dir != ''",
-                (SOURCE_MANUAL,),
-            )
-        }
-        if not manual:
+        rows = self.conn.execute(
+            """
+            SELECT g.id, g.install_dir, g.exe_path, COALESCE(SUM(s.duration_s), 0) AS played
+            FROM games g LEFT JOIN sessions s ON s.game_id = g.id
+            WHERE g.source = ? GROUP BY g.id
+            """,
+            (SOURCE_MANUAL,),
+        ).fetchall()
+        if not rows:
             return
         existing = {
             row["source_id"]
             for row in self.conn.execute("SELECT source_id FROM games WHERE source = ?", (source,))
         }
+        taken: set[int] = set()
         for g in games:
-            game_id = manual.pop(_norm(g.install_dir), None)
-            if game_id is not None and g.source_id not in existing:
-                self.conn.execute(
-                    "UPDATE games SET source = ?, source_id = ? WHERE id = ?",
-                    (source, g.source_id, game_id),
-                )
-                existing.add(g.source_id)
+            base = _norm(g.install_dir)
+            if not base or g.source_id in existing:
+                continue
+            candidates = [r for r in rows if r["id"] not in taken and (
+                _inside(_norm(r["install_dir"]), base) or _inside(_norm(r["exe_path"]), base))]
+            if not candidates:
+                continue
+            store_exe = os.path.basename(_norm(g.exe_path))
+            candidates.sort(key=lambda r: (r["played"], os.path.basename(_norm(r["exe_path"])) == store_exe),
+                            reverse=True)
+            keep, others = candidates[0], candidates[1:]
+            self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
+                              (source, g.source_id, keep["id"]))
+            for other in others:   # aynı oyunun diğer elle eklenmiş kopyaları
+                self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (keep["id"], other["id"]))
+            taken.update(r["id"] for r in candidates)
+            existing.add(g.source_id)
 
     def sync_manual(self, games: list[Game]) -> None:
         """Elle eklenen oyunları işler; Steam/Epic'te zaten olanları atlar.
@@ -298,17 +319,17 @@ class Database:
         Kullanıcı Steam kütüphane klasörünü elle de eklerse aynı oyun iki kez
         görünmesin diye kurulum klasörü çakışanlar elenir.
         """
-        known = {
+        known = [
             _norm(row["install_dir"])
             for row in self.conn.execute(
-                "SELECT install_dir FROM games WHERE source != ? AND installed = 1",
+                "SELECT install_dir FROM games WHERE source != ? AND installed = 1 AND install_dir != ''",
                 (SOURCE_MANUAL,),
             )
-        }
-        known.discard("")
+        ]
         unique: dict[str, Game] = {}
         for g in games:
-            if _norm(g.install_dir) not in known:
+            folder, exe = _norm(g.install_dir), _norm(g.exe_path)
+            if not any(_inside(folder, k) or _inside(exe, k) for k in known):
                 unique.setdefault(g.source_id, g)
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 

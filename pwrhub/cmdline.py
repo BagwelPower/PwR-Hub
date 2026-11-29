@@ -41,4 +41,7 @@ def build_args(exe: str, args: str) -> list[str] | str:
         return [exe]
     if sys.platform == "win32":
         return f"{subprocess.list2cmdline([exe])} {args.strip()}"
-    return [exe, *shlex.split(args)]
+    try:
+        return [exe, *shlex.split(args)]
+    except ValueError:   # kapanmamış tırnak: boşluklardan böl
+        return [exe, *args.split()]

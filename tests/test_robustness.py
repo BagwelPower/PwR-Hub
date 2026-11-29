@@ -178,3 +178,29 @@ def test_broken_newest_backup_is_skipped(tmp_path):
     db, note = backup.open_database(path)
     assert {g.name for g in db.list_games()} == {"Eski ama sağlam"} and "2026-11-01" in note
     db.close()
+
+
+def test_unresponsive_first_instance_is_reported(tmp_path, monkeypatch):
+    """İlk kopya bağlantıyı kabul edip yanıt vermezse ikinci kopya False almalı."""
+    import subprocess
+
+    from PySide6.QtNetwork import QLocalServer
+    from PySide6.QtWidgets import QApplication
+
+    from pwrhub import single_instance
+
+    monkeypatch.setenv("PWRHUB_DATA_DIR", str(tmp_path))
+    app = QApplication.instance() or QApplication([])
+    silent = QLocalServer()                          # yanıt vermeyen "takılmış" ilk kopya
+    assert silent.listen(single_instance.channel_name())
+    script = ("from PySide6.QtCore import QCoreApplication; app = QCoreApplication([]); "
+              "from pwrhub import single_instance; print(single_instance.send_to_running(timeout_ms=300))")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    second = subprocess.Popen([sys.executable, "-c", script], cwd=root, stdout=subprocess.PIPE, text=True,
+                              env=dict(os.environ, PWRHUB_DATA_DIR=str(tmp_path)))
+    deadline = time.monotonic() + 15
+    while second.poll() is None and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert second.stdout.read().strip() == "False"
+    silent.close()

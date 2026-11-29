@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QPoint, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QModelIndex, QPoint, Qt, QThread, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QFrame,
-    QInputDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -42,6 +41,7 @@ from pwrhub.db import Database
 from pwrhub.library import refresh_library
 from pwrhub.models import SOURCE_LABELS, Game
 from pwrhub.ui import style
+from pwrhub.ui.background import BackgroundJob
 from pwrhub.ui.covers import CoverCache
 from pwrhub.ui.game_dialog import GameDialog
 from pwrhub.ui.game_grid import (
@@ -70,38 +70,22 @@ from pwrhub.ui.stats_page import StatsPage
 _LAUNCH_COOLDOWN = 4.0
 
 
-class ScanThread(QThread):
-    """Kütüphane taramasını arka planda yapar; arayüz donmaz."""
+def scan_library(db_path: Path) -> None:
+    """Kütüphaneyi tarar (arka plan iş parçacığında çalışır).
 
-    done = Signal()
-
-    def __init__(self, db_path: Path, parent=None):
-        super().__init__(parent)
-        self._db_path = db_path
-
-    def run(self) -> None:
-        # SQLite bağlantıları iş parçacığına özeldir; burada ayrı bağlantı açılır.
-        db = Database(self._db_path)
-        try:
-            refresh_library(db)
-        finally:
-            db.close()
-        self.done.emit()
+    SQLite bağlantıları iş parçacığına özeldir; burada ayrı bağlantı açılır.
+    """
+    db = Database(db_path)
+    try:
+        refresh_library(db)
+    finally:
+        db.close()
 
 
 def recent_games(games: list[Game], limit: int = 5) -> list[Game]:
     """En son oynanan (ya da PwR Hub'dan başlatılan) oyunlar, yeniden eskiye."""
     played = [g for g in games if g.last_activity]
     return sorted(played, key=lambda g: g.last_activity, reverse=True)[:limit]
-
-
-class UpdateThread(QThread):
-    """GitHub'daki en son sürümü arka planda sorar (arayüz beklemez)."""
-
-    found = Signal(str)   # en son sürümün numarası; ulaşılamazsa boş
-
-    def run(self) -> None:
-        self.found.emit(updater.fetch_latest() or "")
 
 
 class Banner(QFrame):
@@ -142,11 +126,11 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._db = db
         self._db_path = db_path
-        self._scan_thread: ScanThread | None = None
+        self._scan_thread: BackgroundJob | None = None
         self._rescan_requested = False
         self._last_launch: dict[int, float] = {}
         self._filter = "all"
-        self._update_thread: UpdateThread | None = None
+        self._update_thread: BackgroundJob | None = None
         self._breaks: dict[int, float] = {}     # oyun -> son mola hatırlatmasının dakikası
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
@@ -422,12 +406,14 @@ class MainWindow(QMainWindow):
             return
         if not updater.is_due(self._db) or self._update_thread is not None:
             return
-        self._update_thread = UpdateThread(self)
-        self._update_thread.found.connect(self._on_update_result)
-        self._update_thread.finished.connect(self._update_thread.deleteLater)
-        self._update_thread.start(QThread.Priority.LowPriority)
+        # GitHub'daki en son sürüm arka planda sorulur (ağ yavaşsa arayüz beklemez).
+        self._update_thread = BackgroundJob(lambda: updater.fetch_latest() or "", "surum-denetimi", self)
+        self._update_thread.done.connect(lambda latest: self._on_update_result(latest or ""))
+        self._update_thread.start()
 
     def _on_update_result(self, latest: str) -> None:
+        if self._update_thread is not None:
+            self._update_thread.deleteLater()
         self._update_thread = None
         if not latest:
             return   # ulaşılamadı; bir sonraki açılışta yeniden denenir
@@ -467,7 +453,8 @@ class MainWindow(QMainWindow):
             title = menu.addAction("Son oynananlar")
             title.setEnabled(False)
             for game in recent:
-                menu.addAction(f"▶  {game.name}", lambda g=game: self._launch_by_id(g.id))
+                # "&" Qt menülerinde kısayol işaretidir; adda görünsün diye ikilenir.
+                menu.addAction(f"▶  {game.name.replace('&', '&&')}", lambda g=game: self._launch_by_id(g.id))
             menu.addSeparator()
         menu.addAction("PwR Hub'ı göster", self.show_window)
         menu.addAction("Ayarlar…", lambda: (self.show_window(), self.open_settings()))
@@ -553,13 +540,15 @@ class MainWindow(QMainWindow):
             return
         self._refresh_btn.setEnabled(False)
         self._refresh_btn.setText("Taranıyor…")
-        self._scan_thread = ScanThread(self._db_path, self)
-        self._scan_thread.done.connect(self._on_scan_done)
-        self._scan_thread.finished.connect(self._scan_thread.deleteLater)
+        db_path = self._db_path
+        self._scan_thread = BackgroundJob(lambda: scan_library(db_path), "kutuphane-taramasi", self)
+        self._scan_thread.done.connect(lambda _result: self._on_scan_done())
         self._scan_thread.start()
         self._update_view_state()
 
     def _on_scan_done(self) -> None:
+        if self._scan_thread is not None:
+            self._scan_thread.deleteLater()
         self._scan_thread = None
         self._refresh_btn.setEnabled(True)
         self._refresh_btn.setText("Yenile")
@@ -782,18 +771,6 @@ class MainWindow(QMainWindow):
         self._flash_status(f"{game.name} favorilere eklendi." if favorite
                            else f"{game.name} favorilerden çıkarıldı.")
 
-    def _rename(self, game: Game) -> None:
-        name, ok = QInputDialog.getText(
-            self, "Yeniden adlandır",
-            f"Yeni ad (boş bırakırsan bulunan ada döner: {game.original_name}):",
-            text=game.name,
-        )
-        if not ok:
-            return
-        self._db.rename_game(game.id, "" if name.strip() == game.original_name else name)
-        self._covers.clear()   # kapaksız oyunların kartında ad yazıyor
-        self._library_changed()
-
     def _remove_game(self, game: Game) -> None:
         dialog = RemoveGameDialog(game, self)
         if dialog.exec() != RemoveGameDialog.DialogCode.Accepted:
@@ -873,12 +850,12 @@ class MainWindow(QMainWindow):
                 )
             return
         # Tarama sürüyorsa bitmesini bekle; yarım yazılmış kayıt kalmasın.
+        # Tarama sürüyorsa kısa bir süre bitmesini bekle (yarım yazma kalmasın).
+        # Bitmezse beklemeyiz: arka plan işi süreçle birlikte güvenle sonlanır.
         if self._scan_thread is not None:
-            self._scan_thread.wait(5000)
+            self._scan_thread.wait(3000)
         # İzlemeyi durdur; süren oturum varsa son hâliyle kaydedilir.
-        if self._update_thread is not None:
-            self._update_thread.wait(7000)
-        self._optimize.wait_for_info()
+
         if self._monitor is not None:
             self._monitor.stop()
             self._monitor.wait(5000)

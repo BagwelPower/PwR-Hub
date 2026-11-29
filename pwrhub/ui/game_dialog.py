@@ -151,7 +151,8 @@ class ReportPanel(Card):
             return
         QApplication.clipboard().setText(self._report_text)
         self._copy.setText("Kopyalandı")
-        QTimer.singleShot(2000, lambda: self._copy.setText("Raporu kopyala"))
+        # Bağlam nesnesi verilir: pencere 2 sn içinde kapanırsa zamanlayıcı iptal olur.
+        QTimer.singleShot(2000, self._copy, lambda: self._copy.setText("Raporu kopyala"))
 
 
 def _memory_gb() -> int:

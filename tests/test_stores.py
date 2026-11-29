@@ -15,7 +15,7 @@ from tests.conftest import make_exe
 
 GOG = r"SOFTWARE\WOW6432Node\GOG.com\Games"
 UBI = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"
-UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+UNINSTALL = r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"   # 32 bit kayıt
 
 
 @pytest.fixture(autouse=True)
@@ -164,3 +164,8 @@ def test_launcher_uses_working_dir(tmp_path, monkeypatch):
     game.working_dir = str(tmp_path / "olmayan")          # yoksa exe'nin klasörü
     launcher.launch(game)
     assert calls == [str(tmp_path / "Oyun"), str(exe.parent)]
+
+
+def test_build_args_survives_unbalanced_quote():
+    if sys.platform != "win32":
+        assert build_args("/a/o", '-name "Kayıt') == ["/a/o", "-name", '"Kayıt']

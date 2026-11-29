@@ -19,7 +19,11 @@ from pwrhub.models import SOURCE_UBISOFT, Game
 log = logging.getLogger(__name__)
 
 INSTALLS_KEY = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"
-UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {}"
+# Ubisoft Connect 32 bitlik bir uygulama olduğundan kaydı WOW6432Node altındadır.
+UNINSTALL_KEYS = (
+    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {}",
+    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {}",
+)
 
 
 def _exists(path: str) -> bool:
@@ -38,8 +42,9 @@ def scan_ubisoft() -> list[Game]:
         install = str(PureWindowsPath(install.replace("/", "\\")))
         if not _exists(install):
             continue   # kaydı kalmış ama silinmiş oyun
-        name = str(registry.values(registry.HKLM, UNINSTALL_KEY.format(game_id))
-                   .get("displayname", "")).strip()
+        name = next((str(registry.values(registry.HKLM, key.format(game_id)).get("displayname", "")).strip()
+                     for key in UNINSTALL_KEYS
+                     if registry.values(registry.HKLM, key.format(game_id)).get("displayname")), "")
         if not name:
             name = PureWindowsPath(install).name or f"Ubisoft oyunu {game_id}"
         games.append(Game(

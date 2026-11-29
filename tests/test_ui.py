@@ -118,12 +118,17 @@ def test_favorites_filter_and_rename(window, monkeypatch):
     assert names(window) == [] and window._stack.currentIndex() == 1
     window._set_filter("all")
 
-    monkeypatch.setattr("pwrhub.ui.main_window.QInputDialog.getText",
-                        lambda *a, **k: ("Yeraltı Macerası", True))
-    window._rename(hades)
+    from pwrhub.ui.library_dialogs import GameOptionsDialog
+
+    dialog = GameOptionsDialog(window._db.get_game(hades.id))
+    dialog.name.setText("Yeraltı Macerası")
+    dialog.save_to(window._db)
+    window._library_changed()
     assert "Yeraltı Macerası" in names(window) and "Hades" not in names(window)
-    monkeypatch.setattr("pwrhub.ui.main_window.QInputDialog.getText", lambda *a, **k: ("", True))
-    window._rename(window._db.get_game(hades.id))
+    dialog = GameOptionsDialog(window._db.get_game(hades.id))
+    dialog.name.setText("")                                   # boş: bulunan ada döner
+    dialog.save_to(window._db)
+    window._library_changed()
     assert "Hades" in names(window)
 
 
@@ -300,7 +305,7 @@ def test_update_banner_flow(window, monkeypatch):
 
     # İlk açılış: izin sorulur, internete çıkılmaz.
     started = []
-    monkeypatch.setattr("pwrhub.ui.main_window.UpdateThread.start", lambda self, *a: started.append(1))
+    monkeypatch.setattr("pwrhub.ui.main_window.BackgroundJob.start", lambda self, *a: started.append(1))
     window.check_for_updates()
     assert window._banner.isVisible() and "haber versin mi" in window._banner.text.text()
     window._banner.no.click()
@@ -494,3 +499,40 @@ def test_optimize_page_shows_system_info(window, monkeypatch):
     assert "Deneme Ekran Kartı (8.0 GB)" in text and "Windows 11 Pro 23H2" in text
     assert page._disk_warning.isVisible() and "C:\\ diskinde yer azaldı" in page._disk_warning.text()
     window._show_page(0)
+
+
+def test_tray_menu_escapes_ampersand(window):
+    from PySide6.QtWidgets import QMenu
+
+    game = window._db.list_games()[0]
+    window._db.rename_game(game.id, "Command & Conquer")
+    window._db.mark_launched(game.id)
+    menu = QMenu()
+    window._fill_tray_menu(menu)
+    assert "▶  Command && Conquer" in [a.text() for a in menu.actions()]
+
+
+def test_copy_timer_is_safe_after_dialog_closes(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    recorded = add_session(window._db, hades.id, 40, with_samples=True)
+    window._open_game(window._db.get_game(hades.id), recorded)
+    dialog = window._dialogs[-1]
+    dialog._report._copy.click()
+    dialog.close()                                   # 2 sn dolmadan kapatıldı
+    QApplication.processEvents()
+    QTest.qWait(2300)                                # zamanlayıcı silinmiş düğmeye dokunmamalı
+
+
+def test_background_job_reports_errors_and_results():
+    from pwrhub.ui.background import BackgroundJob
+
+    results = []
+    ok = BackgroundJob(lambda: 42, "deneme")
+    ok.done.connect(results.append)
+    bad = BackgroundJob(lambda: 1 / 0, "hatali")
+    bad.done.connect(results.append)
+    ok.start()
+    bad.start()
+    assert ok.wait(2000) and bad.wait(2000)
+    QApplication.processEvents()
+    assert sorted(results, key=str) == [42, None]   # hata olsa da "bitti" bildirilir
