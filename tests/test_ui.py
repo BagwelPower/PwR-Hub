@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton  # noqa: E402
 
 from pwrhub import launcher  # noqa: E402
 from pwrhub.db import Database  # noqa: E402
@@ -334,3 +334,103 @@ def test_game_dialog_overview_tab(window):
     assert [score for _when, score in dialog._scores._points] == [80]
     assert dialog._tabs.tabText(1) == "Oturumlar (2)"
     dialog.close()
+
+
+# ------------------------------------------------------- 1.0: başlatıcı özellikleri
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+
+
+def test_game_options_dialog_saves(window, monkeypatch):
+    from pwrhub.ui import main_window
+    from pwrhub.ui.library_dialogs import GameOptionsDialog
+
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    dialog = GameOptionsDialog(hades)
+    assert not dialog.args.isEnabled()                 # Steam oyunu: Steam'den ayarlanır
+    dialog.name.setText("Yeraltı")
+    dialog.game_mode.setChecked(False)
+    dialog.save_to(window._db)
+    saved = window._db.get_game(hades.id)
+    assert saved.name == "Yeraltı" and saved.use_game_mode is False
+
+    manual = Game(id=99, source="manual", source_id="m", name="Elle", exe_path="C:\\o.exe",
+                  original_name="Elle")
+    dialog = GameOptionsDialog(manual)
+    assert dialog.args.isEnabled() and dialog.admin.isEnabled()
+
+    monkeypatch.setattr(main_window.GameOptionsDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(main_window.GameOptionsDialog, "save_to",
+                        lambda self, db: db.rename_game(self.game.id, "Kısayolla"))
+    window._grid.setCurrentIndex(window._proxy.index(0, 0))
+    window._grid.setFocus()
+    QTest.keyClick(window, Qt.Key.Key_F2)               # F2: seçili oyunun ayarları
+    assert "Kısayolla" in names(window)
+
+
+def test_delete_key_only_works_in_grid(window, monkeypatch):
+    from pwrhub.ui import main_window
+
+    opened = []
+    monkeypatch.setattr(main_window.RemoveGameDialog, "exec", lambda self: opened.append(1) or 0)
+    window._grid.setCurrentIndex(window._proxy.index(0, 0))
+    window._search.setFocus()
+    QTest.keyClick(window._search, Qt.Key.Key_Delete)   # arama kutusunda: oyun kaldırılmaz
+    assert opened == []
+    window._grid.setFocus()
+    QTest.keyClick(window._grid, Qt.Key.Key_Delete)
+    assert opened == [1]
+
+
+def test_card_size_changes_and_is_remembered(window):
+    from pwrhub.ui import style
+
+    medium = window._delegate.sizeHint(None, window._proxy.index(0, 0))
+    window._set_card_size("large")
+    large = window._delegate.sizeHint(None, window._proxy.index(0, 0))
+    assert large.width() > medium.width() and window._db.get_setting("card_size") == "large"
+    window._step_card_size(-1)
+    window._step_card_size(-1)
+    window._step_card_size(-1)                          # en küçükte durur
+    assert window._card_size == "small" and window._size_actions["small"].isChecked()
+    assert window._delegate.scale == style.card_scale("small")
+
+
+def test_tray_menu_lists_recent_games(window):
+    from PySide6.QtWidgets import QMenu
+
+    from pwrhub.ui.main_window import recent_games
+
+    games = window._db.list_games()
+    assert recent_games(games) == []
+    for game in games[:3]:
+        window._db.mark_launched(game.id)
+        QTest.qWait(1100)  # zaman damgası saniye çözünürlüğünde
+    recent = recent_games(window._db.list_games())
+    assert [g.id for g in recent] == [g.id for g in reversed(games[:3])]
+
+    menu = QMenu()
+    window._fill_tray_menu(menu)
+    texts = [a.text() for a in menu.actions() if a.text()]
+    assert texts[0] == "Son oynananlar" and texts[1] == f"▶  {recent[0].name}"
+    assert texts[-1] == "Çıkış"
+
+
+def test_game_dialog_buttons(window, monkeypatch):
+    launched = []
+    monkeypatch.setattr(launcher, "launch", lambda game: launched.append(game.name))
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    window._open_game(hades)
+    dialog = window._dialogs[-1]
+    play = next(b for b in dialog.findChildren(QPushButton) if "Oyna" in b.text())
+    play.click()
+    assert launched == ["Hades"]
+    dialog.close()
+
+
+def test_page_shortcuts(window):
+    QTest.keyClick(window, Qt.Key.Key_2, Qt.KeyboardModifier.ControlModifier)
+    assert window._pages.currentIndex() == 1
+    QTest.keyClick(window, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+    assert window._pages.currentIndex() == 0 and window._search.hasFocus()

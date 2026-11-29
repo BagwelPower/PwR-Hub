@@ -176,9 +176,10 @@ class GameCardDelegate(QStyledItemDelegate):
     def __init__(self, covers: CoverCache, parent=None):
         super().__init__(parent)
         self._covers = covers
+        self.scale = 1.0   # kart boyutu (Küçük 0,75 · Orta 1 · Büyük 1,3)
 
     def sizeHint(self, option, index) -> QSize:
-        return QSize(style.CARD_W, style.CARD_H)
+        return QSize(*style.card_size(self.scale))
 
     def paint(self, painter: QPainter, option, index: QModelIndex) -> None:
         game: Game = index.data(GAME_ROLE)
@@ -197,18 +198,16 @@ class GameCardDelegate(QStyledItemDelegate):
             painter.setBrush(QColor(style.SURFACE_HOVER))
             painter.drawRoundedRect(card, style.CARD_RADIUS + 2, style.CARD_RADIUS + 2)
 
-        if game.hidden:
-            painter.setOpacity(0.45)  # gizlenen oyunlar soluk görünür
-
         # Kapak
+        cover_w, cover_h = style.cover_size(self.scale)
         cover_rect = QRect(
             option.rect.left() + style.CARD_PADDING,
             option.rect.top() + style.CARD_PADDING,
-            style.COVER_W,
-            style.COVER_H,
+            cover_w,
+            cover_h,
         )
         dpr = painter.device().devicePixelRatioF()
-        painter.drawPixmap(cover_rect.topLeft(), self._covers.get(game, dpr))
+        painter.drawPixmap(cover_rect.topLeft(), self._covers.get(game, dpr, self.scale))
 
         # Favori yıldızı (kapağın sağ üst köşesi)
         if game.favorite:
@@ -234,7 +233,7 @@ class GameCardDelegate(QStyledItemDelegate):
 
         # Oyun adı (sığmazsa "…" ile kısaltılır)
         text_left = cover_rect.left() + 2
-        text_width = style.COVER_W - 4
+        text_width = cover_w - 4
         name_font = QFont(option.font)
         name_font.setPixelSize(14)
         name_font.setWeight(QFont.Weight.DemiBold)
@@ -259,8 +258,6 @@ class GameCardDelegate(QStyledItemDelegate):
             label = game.source_label
             if game.total_seconds > 0:
                 label += " · " + format_duration(game.total_seconds)
-            if game.hidden:
-                label += " · Gizli"
         painter.drawText(sub_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
 
         painter.restore()

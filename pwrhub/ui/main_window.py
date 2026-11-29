@@ -40,6 +40,7 @@ from pwrhub import config, launcher, report, stats, updater
 from pwrhub.db import Database
 from pwrhub.library import refresh_library
 from pwrhub.models import SOURCE_LABELS, Game
+from pwrhub.ui import style
 from pwrhub.ui.covers import CoverCache
 from pwrhub.ui.game_dialog import GameDialog
 from pwrhub.ui.game_grid import (
@@ -53,7 +54,12 @@ from pwrhub.ui.game_grid import (
     matches_filter,
 )
 from pwrhub.ui.icon import app_icon, logo_pixmap
-from pwrhub.ui.library_dialogs import ManualPathsDialog, RemovedGamesDialog, RemoveGameDialog
+from pwrhub.ui.library_dialogs import (
+    GameOptionsDialog,
+    ManualPathsDialog,
+    RemovedGamesDialog,
+    RemoveGameDialog,
+)
 from pwrhub.ui.monitor_thread import MonitorThread
 from pwrhub.ui.optimize_page import OptimizePage
 from pwrhub.ui.settings_dialog import KEY_CLOSE_TO_TRAY, KEY_SHOW_REPORT, SettingsDialog
@@ -80,6 +86,12 @@ class ScanThread(QThread):
         finally:
             db.close()
         self.done.emit()
+
+
+def recent_games(games: list[Game], limit: int = 5) -> list[Game]:
+    """En son oynanan (ya da PwR Hub'dan başlatılan) oyunlar, yeniden eskiye."""
+    played = [g for g in games if g.last_activity]
+    return sorted(played, key=lambda g: g.last_activity, reverse=True)[:limit]
 
 
 class UpdateThread(QThread):
@@ -164,7 +176,8 @@ class MainWindow(QMainWindow):
         self._stack = QStackedWidget()
         self._grid = GameGridView()
         self._grid.setModel(self._proxy)
-        self._grid.setItemDelegate(GameCardDelegate(self._covers, self._grid))
+        self._delegate = GameCardDelegate(self._covers, self._grid)
+        self._grid.setItemDelegate(self._delegate)
         self._grid.clicked.connect(self._on_game_clicked)       # tek tıkla başlat
         self._grid.activated.connect(self._on_game_clicked)     # Enter ile başlat
         self._grid.customContextMenuRequested.connect(self._show_context_menu)
@@ -196,8 +209,26 @@ class MainWindow(QMainWindow):
         self._status_timer.setSingleShot(True)
         self._status_timer.timeout.connect(self._show_counts)
 
-        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._search.setFocus)
+        # Klavye kısayolları
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._focus_search)
         QShortcut(QKeySequence(Qt.Key.Key_F5), self, activated=self.start_scan)
+        for page in range(3):
+            QShortcut(QKeySequence(f"Ctrl+{page + 1}"), self, activated=lambda p=page: self._show_page(p))
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self.open_settings)
+        QShortcut(QKeySequence(Qt.Key.Key_F2), self, activated=lambda: self._on_selected(self._open_options))
+        # Delete yalnızca ızgara odaktayken: arama kutusunda yazarken oyun kaldırılmasın.
+        QShortcut(QKeySequence(Qt.Key.Key_Delete), self._grid, activated=lambda: self._on_selected(self._remove_game),
+                  context=Qt.ShortcutContext.WidgetShortcut)
+        QShortcut(QKeySequence("Ctrl+I"), self, activated=lambda: self._on_selected(self._open_game))
+        QShortcut(QKeySequence("Ctrl+D"), self,
+                  activated=lambda: self._on_selected(lambda g: self._set_favorite(g, not g.favorite)))
+        QShortcut(QKeySequence.StandardKey.ZoomIn, self, activated=lambda: self._step_card_size(1))
+        QShortcut(QKeySequence.StandardKey.ZoomOut, self, activated=lambda: self._step_card_size(-1))
+
+        # Kayıtlı kart boyutu
+        saved_size = self._db.get_setting("card_size", "medium")
+        self._card_size = saved_size if saved_size in self._size_actions else "medium"
+        self._set_card_size(self._card_size)
 
         # Önce veritabanındaki son bilinen kütüphaneyi göster, sonra arka planda tara.
         self.reload_games()
@@ -286,6 +317,12 @@ class MainWindow(QMainWindow):
         more_menu = QMenu(more_btn)
         more_menu.addAction("Ayarlar…", self.open_settings)
         more_menu.addAction("Kaldırılan oyunlar…", self._open_removed)
+        size_menu = more_menu.addMenu("Kart boyutu")
+        self._size_actions = {}
+        for key, label, _scale in style.CARD_SIZES:
+            action = size_menu.addAction(label, lambda k=key: self._set_card_size(k))
+            action.setCheckable(True)
+            self._size_actions[key] = action
         more_menu.addSeparator()
         more_menu.addAction("PwR Hub'dan çık", self.quit)
         more_btn.setMenu(more_menu)
@@ -309,6 +346,27 @@ class MainWindow(QMainWindow):
             bar.addWidget(button)
         bar.addStretch(1)
         return bar
+
+    def _set_card_size(self, key: str) -> None:
+        """Kart boyutunu değiştirir ve tercihi saklar."""
+        self._card_size = key
+        self._db.set_setting("card_size", key)
+        for k, action in self._size_actions.items():
+            action.setChecked(k == key)
+        self._delegate.scale = style.card_scale(key)
+        self._covers.clear()
+        self._grid.doItemsLayout()   # ızgarayı yeni boyutla yeniden diz
+        self._grid.viewport().update()
+
+    def _step_card_size(self, step: int) -> None:
+        keys = [k for k, _label, _scale in style.CARD_SIZES]
+        index = min(max(keys.index(self._card_size) + step, 0), len(keys) - 1)
+        self._set_card_size(keys[index])
+
+    def _focus_search(self) -> None:
+        self._show_page(0)
+        self._search.setFocus()
+        self._search.selectAll()
 
     def _set_filter(self, key: str) -> None:
         self._filter = key
@@ -386,13 +444,27 @@ class MainWindow(QMainWindow):
         self._tray = QSystemTrayIcon(app_icon(), self)
         self._tray.setToolTip("PwR Hub")
         menu = QMenu(self)
-        menu.addAction("PwR Hub'ı göster", self.show_window)
-        menu.addSeparator()
-        menu.addAction("Çıkış", self.quit)
+        menu.aboutToShow.connect(lambda m=menu: self._fill_tray_menu(m))
+        self._fill_tray_menu(menu)
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(self._on_tray_activated)
         self._tray.messageClicked.connect(self.show_window)
         self._tray.show()
+
+    def _fill_tray_menu(self, menu: QMenu) -> None:
+        """Tepsi menüsü: son oynanan oyunları tek tıkla başlatma + göster/çık."""
+        menu.clear()
+        recent = recent_games(self._db.list_games())
+        if recent:
+            title = menu.addAction("Son oynananlar")
+            title.setEnabled(False)
+            for game in recent:
+                menu.addAction(f"▶  {game.name}", lambda g=game: self._launch_by_id(g.id))
+            menu.addSeparator()
+        menu.addAction("PwR Hub'ı göster", self.show_window)
+        menu.addAction("Ayarlar…", lambda: (self.show_window(), self.open_settings()))
+        menu.addSeparator()
+        menu.addAction("Çıkış", self.quit)
 
     @property
     def has_tray(self) -> bool:
@@ -544,6 +616,9 @@ class MainWindow(QMainWindow):
         """Oyunun istatistik ve performans penceresini açar (ana pencereyi kilitlemez)."""
         dialog = GameDialog(self._db, game, session_id, self)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.playRequested.connect(self._launch_by_id)
+        dialog.folderRequested.connect(lambda game_id: self._with_game(game_id, self._open_folder))
+        dialog.optionsRequested.connect(lambda game_id: self._with_game(game_id, self._open_options))
         self._dialogs.append(dialog)
         dialog.finished.connect(lambda _result, d=dialog: self._dialogs.remove(d))
         dialog.show()
@@ -628,13 +703,41 @@ class MainWindow(QMainWindow):
             menu.addAction("Favorilerden çıkar", lambda: self._set_favorite(game, False))
         else:
             menu.addAction("Favorilere ekle", lambda: self._set_favorite(game, True))
-        menu.addAction("Yeniden adlandır…", lambda: self._rename(game))
+        menu.addAction("Oyun ayarları…", lambda: self._open_options(game))
         menu.addAction("Kapak resmi seç…", lambda: self._choose_cover(game))
         if game.custom_cover:
             menu.addAction("Seçilen kapağı kaldır", lambda: self._set_cover(game, ""))
         menu.addSeparator()
         menu.addAction("Kütüphaneden kaldır…", lambda: self._remove_game(game))
         menu.exec(self._grid.viewport().mapToGlobal(pos))
+
+    def _with_game(self, game_id: int, action) -> None:
+        """Oyunu veritabanından güncel hâliyle alıp işlemi uygular."""
+        game = self._db.get_game(game_id)
+        if game is not None:
+            action(game)
+
+    def _launch_by_id(self, game_id: int) -> None:
+        self._with_game(game_id, self._launch)
+
+    def _open_options(self, game: Game) -> None:
+        dialog = GameOptionsDialog(game, self)
+        if dialog.exec() != GameOptionsDialog.DialogCode.Accepted:
+            return
+        dialog.save_to(self._db)
+        self._covers.clear()   # kapaksız oyunların kartında ad yazıyor
+        self._library_changed()
+        self._flash_status(f"{self._db.get_game(game.id).name} ayarları kaydedildi.")
+
+    def _selected_game(self) -> Game | None:
+        index = self._grid.currentIndex()
+        return index.data(GAME_ROLE) if index.isValid() else None
+
+    def _on_selected(self, action) -> None:
+        """Klavye kısayolları için: seçili oyun varsa işlemi uygular."""
+        game = self._selected_game()
+        if game is not None and self._pages.currentIndex() == 0:
+            action(game)
 
     def _open_folder(self, game: Game) -> None:
         try:

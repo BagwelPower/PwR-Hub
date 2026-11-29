@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -171,3 +172,81 @@ class ManualPathsDialog(QDialog):
         self._db.remove_manual_path(item.text())
         self.changed = True
         self._reload()
+
+
+class GameOptionsDialog(QDialog):
+    """Oyun başına ayarlar: ad, başlatma bağımsız değişkenleri, yönetici olarak
+    çalıştırma ve Oyun Modu."""
+
+    def __init__(self, game: Game, parent=None):
+        super().__init__(parent)
+        self.game = game
+        self.setWindowTitle(f"Oyun ayarları: {game.name}")
+        self.setMinimumWidth(600)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(10)
+
+        def heading(text: str) -> QLabel:
+            label = QLabel(text)
+            label.setObjectName("cardTitle")
+            return label
+
+        def note(text: str) -> QLabel:
+            label = QLabel(text)
+            label.setObjectName("muted")
+            label.setWordWrap(True)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            return label
+
+        layout.addWidget(heading("Ad"))
+        self.name = QLineEdit(game.custom_name)
+        self.name.setPlaceholderText(game.original_name or game.name)
+        layout.addWidget(self.name)
+        layout.addWidget(note("Boş bırakırsan bulunan ad kullanılır."))
+
+        layout.addSpacing(6)
+        layout.addWidget(heading("Başlatma"))
+        self.args = QLineEdit(game.custom_args)
+        self.args.setPlaceholderText("ör. -windowed -nointro")
+        self.admin = QCheckBox("Yönetici olarak çalıştır")
+        self.admin.setChecked(game.run_as_admin)
+        if game.launches_exe:
+            layout.addWidget(QLabel("Ek bağımsız değişkenler"))
+            layout.addWidget(self.args)
+            if game.launch_args:
+                layout.addWidget(note(f"{game.source_label} kaydından gelenler: {game.launch_args}"))
+            layout.addWidget(self.admin)
+        else:
+            self.args.setEnabled(False)
+            self.admin.setEnabled(False)
+            layout.addWidget(note(
+                f"Bu oyun {game.source_label} üzerinden başlatılıyor. Başlatma seçeneklerini "
+                f"{game.source_label} içindeki oyun özelliklerinden değiştirebilirsin."))
+
+        self.game_mode = QCheckBox("Oyun Modu açıksa bu oyunda uygula")
+        self.game_mode.setChecked(game.use_game_mode)
+        layout.addWidget(self.game_mode)
+
+        layout.addSpacing(6)
+        layout.addWidget(heading("Bilgi"))
+        details = [f"Kaynak: {game.source_label}"]
+        if game.install_dir:
+            details.append(f"Klasör: {game.install_dir}")
+        if game.exe_path:
+            details.append(f"Dosya: {game.exe_path}")
+        layout.addWidget(note("\n".join(details)))
+
+        cancel = QPushButton("Vazgeç")
+        cancel.clicked.connect(self.reject)
+        save = QPushButton("Kaydet")
+        save.setObjectName("primary")
+        save.clicked.connect(self.accept)
+        layout.addSpacing(6)
+        layout.addLayout(_buttons(cancel, save))
+
+    def save_to(self, db: Database) -> None:
+        name = self.name.text().strip()
+        db.rename_game(self.game.id, "" if name == self.game.original_name else name)
+        db.set_launch_options(self.game.id, self.args.text(), self.admin.isChecked(),
+                              self.game_mode.isChecked())

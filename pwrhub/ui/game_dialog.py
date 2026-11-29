@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QGridLayout,
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QPushButton,
     QScrollArea,
     QTabWidget,
     QVBoxLayout,
@@ -129,6 +130,10 @@ class ReportPanel(Card):
 
 
 class GameDialog(QDialog):
+    playRequested = Signal(int)       # oyun kimliği
+    folderRequested = Signal(int)
+    optionsRequested = Signal(int)
+
     def __init__(self, db: Database, game: Game, session_id: int | None = None, parent=None):
         super().__init__(parent)
         self._db = db
@@ -141,9 +146,19 @@ class GameDialog(QDialog):
         layout.setContentsMargins(20, 16, 20, 18)
         layout.setSpacing(14)
 
+        header = QHBoxLayout()
         title = QLabel(game.name)
         title.setObjectName("title")
-        layout.addWidget(title)
+        header.addWidget(title, 1)
+        for text, signal, primary in (("Klasörü aç", self.folderRequested, False),
+                                      ("Oyun ayarları…", self.optionsRequested, False),
+                                      ("▶  Oyna", self.playRequested, True)):
+            button = QPushButton(text)
+            if primary:
+                button.setObjectName("primary")
+            button.clicked.connect(lambda _checked=False, s=signal: s.emit(game.id))
+            header.addWidget(button)
+        layout.addLayout(header)
 
         # Oynanma özeti
         count = len(self._sessions)

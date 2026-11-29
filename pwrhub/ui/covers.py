@@ -31,12 +31,12 @@ class CoverCache:
     def clear(self) -> None:
         self._cache.clear()
 
-    def get(self, game: Game, dpr: float = 1.0) -> QPixmap:
+    def get(self, game: Game, dpr: float = 1.0, scale: float = 1.0) -> QPixmap:
         """Oyunun kart boyutundaki kapağını döndürür."""
-        key = (game.source, game.source_id, game.effective_cover, round(dpr, 2))
+        key = (game.source, game.source_id, game.effective_cover, game.name, round(dpr, 2), scale)
         pixmap = self._cache.pop(key, None)
         if pixmap is None:
-            pixmap = self._render(game, dpr)
+            pixmap = self._render(game, dpr, scale)
             if len(self._cache) >= self.MAX_ITEMS:
                 # En uzun süredir kullanılmayan kapağı at (sözlük ekleme sırasını korur).
                 del self._cache[next(iter(self._cache))]
@@ -45,8 +45,9 @@ class CoverCache:
 
     # ------------------------------------------------------------------ çizim
 
-    def _render(self, game: Game, dpr: float) -> QPixmap:
-        w, h = int(style.COVER_W * dpr), int(style.COVER_H * dpr)
+    def _render(self, game: Game, dpr: float, scale: float = 1.0) -> QPixmap:
+        cover_w, cover_h = style.cover_size(scale)
+        w, h = int(cover_w * dpr), int(cover_h * dpr)
         source = QPixmap(game.effective_cover) if game.effective_cover else QPixmap()
 
         result = QPixmap(w, h)
@@ -69,13 +70,16 @@ class CoverCache:
             )
             painter.drawPixmap((w - scaled.width()) // 2, (h - scaled.height()) // 2, scaled)
         else:
-            self._draw_placeholder(painter, game, w, h, dpr)
+            self._draw_placeholder(painter, game, w, h, dpr * scale)
         painter.end()
         result.setDevicePixelRatio(dpr)
         return result
 
     def _draw_placeholder(self, painter: QPainter, game: Game, w: int, h: int, dpr: float) -> None:
-        """Kapak yoksa: ada göre sabit renkli zemin + exe simgesi + oyun adı."""
+        """Kapak yoksa: ada göre sabit renkli zemin + exe simgesi + oyun adı.
+
+        `dpr` burada ekran ölçeği ile kart boyutunun çarpımıdır; yazı ve simge
+        kartla birlikte büyür."""
         hue = int(hashlib.md5(game.name.encode("utf-8")).hexdigest()[:4], 16) % 360
         gradient = QLinearGradient(0, 0, w, h)
         gradient.setColorAt(0, QColor.fromHsl(hue, 110, 78))

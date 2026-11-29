@@ -121,6 +121,7 @@ class MonitorEngine:
         self._exe_names: dict[str, set[str]] = {}   # kurulum klasörü -> exe adları (önbellek)
         self._matcher = GameMatcher([])
         self._names: dict[int, str] = {}
+        self._use_game_mode: dict[int, bool] = {}
         self._io_prev: dict[int, tuple[int, datetime]] = {}   # süreç -> (bayt, ölçüm anı)
         self._background: dict[int, tuple[float, int, float]] = {}   # süreç -> (cpu, bellek, disk hızı)
         self._recorded = 0     # bu kayıt döneminde yapılan ölçüm turu sayısı
@@ -149,6 +150,7 @@ class MonitorEngine:
                 names[game.id] = self._exe_names[game.install_dir]
         self._matcher = GameMatcher(games, names)
         self._names = {g.id: g.name for g in games}
+        self._use_game_mode = {g.id: g.use_game_mode for g in games}
 
     def tick(self, now: datetime | None = None) -> list[SessionEvent]:
         """Bir ölçüm turu: çalışan oyunları bul, oturumları güncelle, örnek kaydet."""
@@ -165,11 +167,14 @@ class MonitorEngine:
             self._io_prev.clear()
             self._background.clear()
 
-        # Oyun Modu: oyun açıkken uygula, hepsi kapanınca geri al.
-        if running:
-            game_procs = [p for items in running.values() for p in items]
-            self._booster.apply(game_procs, procs)
-        elif not self._tracker.active:
+        # Oyun Modu: açık oyunlardan en az biri için istenmişse uygula; hiçbiri
+        # istemiyorsa ya da hepsi kapandıysa geri al. (Oyun kısa süreliğine
+        # kaybolduğunda, bekleme süresince olduğu gibi bırakılır.)
+        boosted = [p for game_id, items in running.items()
+                   if self._use_game_mode.get(game_id, True) for p in items]
+        if boosted:
+            self._booster.apply(boosted, procs)
+        elif running or not self._tracker.active:
             self._booster.release()
 
         ended = [e for e in events if e.kind == "ended"]

@@ -365,3 +365,24 @@ def test_overheating_gpu_is_reported_in_celsius():
 def test_temperature_average_ignores_unmeasured_samples():
     samples = [sample(0), sample(3, gpu_temp=60), sample(6, gpu_temp=80)]
     assert report.analyze(samples, "Hades").average["temp"] == 70
+
+
+def test_game_mode_can_be_turned_off_per_game(db):
+    db.set_flag(boost.KEY_ENABLED, True)
+    game = db.list_games()[0]
+    db.set_launch_options(game.id, "", run_as_admin=False, use_game_mode=False)
+    scanner, backend = FakeScanner(), FakeBackend()
+    engine = MonitorEngine(db, scanner, FakeSystem(), backend)
+    scanner.procs = [GAME, CHROME]
+    for second in range(0, 31, 3):
+        engine.tick(T0 + timedelta(seconds=second))
+    assert engine.active and backend.priorities == {} and backend.plan == "dengeli-plan"
+
+    db.set_launch_options(game.id, "", run_as_admin=False, use_game_mode=True)
+    engine.reload_games()                                      # ayar oyun açıkken değişti
+    engine.tick(T0 + timedelta(seconds=33))
+    assert backend.priorities == {10: "high", 20: "low"}
+    db.set_launch_options(game.id, "", run_as_admin=False, use_game_mode=False)
+    engine.reload_games()
+    engine.tick(T0 + timedelta(seconds=36))
+    assert backend.priorities == {10: "normal", 20: "normal"}  # hemen geri alındı

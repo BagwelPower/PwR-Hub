@@ -39,6 +39,24 @@ CARD_W = COVER_W + 2 * CARD_PADDING
 CARD_H = COVER_H + 2 * CARD_PADDING + CARD_TEXT_H
 CARD_RADIUS = 10
 
+# Kullanıcının seçebildiği kart boyutları: (anahtar, ad, ölçek)
+CARD_SIZES = [("small", "Küçük", 0.75), ("medium", "Orta", 1.0), ("large", "Büyük", 1.3)]
+
+
+def card_scale(key: str) -> float:
+    return next((scale for k, _label, scale in CARD_SIZES if k == key), 1.0)
+
+
+def cover_size(scale: float = 1.0) -> tuple[int, int]:
+    """Kapak resminin piksel ölçüsü (2:3 oranı korunur)."""
+    return round(COVER_W * scale), round(COVER_H * scale)
+
+
+def card_size(scale: float = 1.0) -> tuple[int, int]:
+    """Bir kartın (kapak + kenar boşluğu + ad satırları) piksel ölçüsü."""
+    w, h = cover_size(scale)
+    return w + 2 * CARD_PADDING, h + 2 * CARD_PADDING + CARD_TEXT_H
+
 STYLESHEET = f"""
 QWidget {{
     background: {BG};
