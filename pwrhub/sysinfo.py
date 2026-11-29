@@ -128,8 +128,9 @@ def _disks() -> list[Disk]:
         return disks
     for part in partitions:
         opts = part.opts.lower()
-        if sys.platform == "win32" and ("cdrom" in opts or "removable" in opts or not part.fstype):
-            continue
+        if sys.platform == "win32" and ("cdrom" in opts or "removable" in opts or "remote" in opts
+                                        or not part.fstype):
+            continue   # ağ sürücüleri uykudaysa sorgu uzun süre bekletebilir
         if sys.platform != "win32" and (part.mountpoint.startswith(("/snap", "/boot", "/var/lib"))
                                         or part.fstype in ("squashfs", "overlay", "tmpfs")):
             continue

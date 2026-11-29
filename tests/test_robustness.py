@@ -137,3 +137,44 @@ def test_app_main_starts_and_quits(tmp_path, monkeypatch, flag):
     assert done.returncode == 0, done.stderr[-2000:]
     assert (tmp_path / "pwrhub.db").exists()
     assert list((tmp_path / "yedekler").glob("pwrhub-*.db"))   # ilk açılışta yedek alındı
+
+
+def test_locked_database_is_not_treated_as_corrupt(tmp_path, monkeypatch):
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path)
+    backup.make_backup(path, date(2026, 11, 1))
+    original = path.read_bytes()
+
+    def locked(_path):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(backup, "Database", locked)
+    with pytest.raises(backup.DatabaseUnavailable, match="açılamıyor"):
+        backup.open_database(path)
+    assert path.read_bytes() == original                       # dosyaya dokunulmadı
+    assert not list(tmp_path.glob("pwrhub-bozuk-*"))
+
+
+def test_unhealthy_copy_is_not_kept_and_old_backups_survive(tmp_path, monkeypatch):
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path)
+    for day in range(1, 6):
+        backup.make_backup(path, date(2026, 11, day))
+    monkeypatch.setattr(backup, "_is_healthy", lambda p: False)
+    assert backup.make_backup(path, date(2026, 11, 6)) is None
+    names = [p.name for p in backup.list_backups(path)]
+    assert names[0] == "pwrhub-2026-11-05.db" and len(names) == 5   # hiçbiri silinmedi
+    assert not list(backup.backups_dir(path).glob("*.tmp"))
+
+
+def test_broken_newest_backup_is_skipped(tmp_path):
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path, "Eski ama sağlam")
+    backup.make_backup(path, date(2026, 11, 1))
+    seeded_db(path, "Yeni")
+    newest = backup.make_backup(path, date(2026, 11, 2))
+    newest.write_bytes(b"bozuk yedek")
+    path.write_bytes(b"bozuk ana dosya")
+    db, note = backup.open_database(path)
+    assert {g.name for g in db.list_games()} == {"Eski ama sağlam"} and "2026-11-01" in note
+    db.close()

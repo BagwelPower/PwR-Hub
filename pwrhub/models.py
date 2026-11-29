@@ -39,6 +39,7 @@ class Game:
     exe_path: str = ""       # doğrudan çalıştırılacak dosya (elle eklenenler ve yedek yol)
     launch_uri: str = ""     # steam:// ya da com.epicgames.launcher:// adresi
     launch_args: str = ""    # tarayıcının bulduğu başlatma bağımsız değişkenleri (ör. GOG)
+    working_dir: str = ""    # tarayıcının bulduğu çalışma klasörü (boşsa exe'nin klasörü)
     cover_path: str = ""     # tarayıcının yerelde bulduğu kapak resmi
     custom_cover: str = ""   # kullanıcının seçtiği kapak (varsa bu kullanılır)
     installed: bool = True   # son taramada bulundu mu

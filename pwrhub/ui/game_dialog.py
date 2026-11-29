@@ -118,7 +118,7 @@ class ReportPanel(Card):
         )
         lines = list(result.lines)
         previous = [s.strain_score for s in db.list_sessions(game.id)
-                    if s.id != session.id and s.strain_score is not None]
+                    if s.started_at < session.started_at and s.strain_score is not None]
         comparison = report.compare_to_history(result.score, previous)
         if comparison:
             lines.append(comparison)

@@ -386,3 +386,32 @@ def test_game_mode_can_be_turned_off_per_game(db):
     engine.reload_games()
     engine.tick(T0 + timedelta(seconds=36))
     assert backend.priorities == {10: "normal", 20: "normal"}  # hemen geri alındı
+
+
+def test_game_mode_kept_while_boosted_game_briefly_disappears(tmp_path):
+    db = Database(tmp_path / "iki.db")
+    db.sync_source(SOURCE_STEAM, [
+        Game(source=SOURCE_STEAM, source_id="1", name="A", install_dir="/lib/A"),
+        Game(source=SOURCE_STEAM, source_id="2", name="B", install_dir="/lib/B"),
+    ])
+    db.set_flag(boost.KEY_ENABLED, True)
+    b = next(g for g in db.list_games() if g.name == "B")
+    db.set_launch_options(b.id, "", run_as_admin=False, use_game_mode=False)
+    a_proc = ProcInfo(10, "a.exe", "/lib/A/a.exe")
+    b_proc = ProcInfo(20, "b.exe", "/lib/B/b.exe")
+    scanner, backend = FakeScanner(), FakeBackend()
+    engine = MonitorEngine(db, scanner, FakeSystem(), backend)
+    scanner.procs = [a_proc, b_proc]
+    for second in range(0, 31, 3):
+        engine.tick(T0 + timedelta(seconds=second))
+    assert backend.plan == boost.HIGH_PERFORMANCE_PLAN
+    switches = len([e for e in backend.log if e[0] == "restore"])
+
+    scanner.procs = [b_proc]                                    # A bir an kayboldu (başlatıcı -> oyun)
+    engine.tick(T0 + timedelta(seconds=33))
+    assert backend.plan == boost.HIGH_PERFORMANCE_PLAN          # geri alınmadı
+    assert len([e for e in backend.log if e[0] == "restore"]) == switches
+
+    engine.tick(T0 + timedelta(seconds=80))                     # A gerçekten kapandı
+    assert backend.plan == "dengeli-plan"
+    db.close()

@@ -451,7 +451,8 @@ def test_break_reminder_in_main_window(window):
     assert "Mola" not in window._status.text()
     window._db.set_setting(reminder.KEY, "60")
     window.check_breaks(start + timedelta(minutes=70))
-    assert "Mola zamanı" in window._status.text() and window._breaks[hades.id] == 1
+    assert "Mola zamanı" in window._status.text() and window._breaks[hades.id] == 60
+    assert "1 saat süredir" in window._status.text()
     window._status.setText("")
     window.check_breaks(start + timedelta(minutes=80))             # aynı saat için ikinci kez yok
     assert window._status.text() == ""
@@ -462,12 +463,14 @@ def test_break_reminder_in_main_window(window):
 def test_report_copy_and_history_line(window):
     hades = next(g for g in window._db.list_games() if g.name == "Hades")
     for score in (10, 12, 8):
-        sid = add_session(window._db, hades.id, 30)
+        sid = add_session(window._db, hades.id, 60)                    # raporlanan oturumdan önce
         window._db.set_session_score(sid, score)
+    later = add_session(window._db, hades.id, 20)                      # sonra: karşılaştırmaya girmez
+    window._db.set_session_score(later, 95)
     recorded = add_session(window._db, hades.id, 40, with_samples=True)   # not 80
     dialog = GameDialog(window._db, window._db.get_game(hades.id), recorded)
     panel = dialog._report
-    assert "belirgin şekilde daha zorlu" in panel._text.text()
+    assert "belirgin şekilde daha zorlu" in panel._text.text() and "ortalamandan (10)" in panel._text.text()
     panel._copy.click()
     copied = QApplication.clipboard().text()
     assert copied.startswith("PwR Hub performans raporu: Hades") and "daha zorlu" in copied
@@ -483,8 +486,9 @@ def test_optimize_page_shows_system_info(window, monkeypatch):
                               disks=[sysinfo.Disk("C:\\", 500 * 1024 ** 3, 8 * 1024 ** 3)])
     monkeypatch.setattr(sysinfo, "collect", lambda: fake)
     window._show_page(2)
-    QApplication.processEvents()
     page = window._optimize
+    page.wait_for_info()
+    QApplication.processEvents()                                   # sonuç sinyali arayüze ulaşsın
     text = page._info.text()
     assert "Deneme İşlemci · 6 çekirdek / 12 iş parçacığı" in text and "16 GB" in text
     assert "Deneme Ekran Kartı (8.0 GB)" in text and "Windows 11 Pro 23H2" in text

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
@@ -28,6 +28,15 @@ _MB = 1024 ** 2
 
 def _format_bytes(count: int) -> str:
     return f"{count / _GB:.1f} GB" if count >= _GB else f"{count / _MB:.0f} MB"
+
+
+class SysinfoThread(QThread):
+    """Sistem bilgisini arka planda okur."""
+
+    ready = Signal(object)
+
+    def run(self) -> None:
+        self.ready.emit(sysinfo.collect())
 
 
 class OptimizePage(QScrollArea):
@@ -72,6 +81,7 @@ class OptimizePage(QScrollArea):
         self._info_card.body.addWidget(self._disk_warning)
         layout.addWidget(self._info_card)
         self._sysinfo = None
+        self._info_thread = None
 
         # Arka plan programları
         programs = Card("Arka planda en çok kaynak kullanan programlar")
@@ -140,15 +150,28 @@ class OptimizePage(QScrollArea):
         if self._scanner is None:
             self._scanner = ProcessScanner()
             self._system = SystemReader()
-        if self._sysinfo is None:
-            self._sysinfo = sysinfo.collect()
-            self._show_sysinfo(self._sysinfo)
+        if self._sysinfo is None and self._info_thread is None:
+            # Diskler yavaş yanıt verebilir; arayüz beklemesin.
+            self._info_thread = SysinfoThread(self)
+            self._info_thread.ready.connect(self._on_sysinfo)
+            self._info_thread.finished.connect(self._info_thread.deleteLater)
+            self._info_thread.start(QThread.Priority.LowPriority)
         self._matcher = GameMatcher(self._db.list_games(include_hidden=True))
         self._scanner.scan(detailed=True)   # işlemci ölçümü için başlangıç noktası
         self._system.read()
         self._show_programs([])
         QTimer.singleShot(700, self.refresh)
         self._timer.start()
+
+    def _on_sysinfo(self, info: sysinfo.SystemInfo) -> None:
+        self._info_thread = None
+        self._sysinfo = info
+        self._show_sysinfo(info)
+
+    def wait_for_info(self, msec: int = 5000) -> None:
+        """Testler ve kapanış için: sistem bilgisi okuması bitene kadar bekler."""
+        if self._info_thread is not None:
+            self._info_thread.wait(msec)
 
     def _show_sysinfo(self, info: sysinfo.SystemInfo) -> None:
         def row(label: str, value: str) -> str:

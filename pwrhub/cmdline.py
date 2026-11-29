@@ -23,8 +23,8 @@ def split_command(command: str) -> tuple[str, str]:
         if end == -1:
             return command.strip('"'), ""
         return command[1:end], command[end + 1:].strip()
-    # Tırnaksız: yolun sonu ".exe" ile biter (yolda boşluk olabilir).
-    match = re.match(r"(.+?\.exe)(\s+.*)?$", command, re.IGNORECASE)
+    # Tırnaksız: yol çalıştırılabilir bir uzantıyla biter (yolda boşluk olabilir).
+    match = re.match(r"(.+?\.(?:exe|bat|cmd|com))(\s+.*)?$", command, re.IGNORECASE)
     if match:
         return match.group(1), (match.group(2) or "").strip()
     first, _, rest = command.partition(" ")

@@ -147,7 +147,7 @@ class MainWindow(QMainWindow):
         self._last_launch: dict[int, float] = {}
         self._filter = "all"
         self._update_thread: UpdateThread | None = None
-        self._breaks: dict[int, int] = {}       # oyun -> gönderilen son mola hatırlatması
+        self._breaks: dict[int, float] = {}     # oyun -> son mola hatırlatmasının dakikası
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
         self._dialogs: list[GameDialog] = []  # açık ayrıntı pencereleri
@@ -600,11 +600,11 @@ class MainWindow(QMainWindow):
             if session is None or game is None:
                 continue
             elapsed = (now - session.started_at).total_seconds() / 60
-            step = reminder.due(elapsed, every, self._breaks.get(game_id, 0))
-            if step is None:
+            mark = reminder.due(elapsed, every, self._breaks.get(game_id, 0))
+            if mark is None:
                 continue
-            self._breaks[game_id] = step
-            title, text = reminder.message(game.name, step * every)
+            self._breaks[game_id] = mark
+            title, text = reminder.message(game.name, mark)
             if self._tray is not None:
                 self._tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Information, 10_000)
             else:
@@ -878,6 +878,7 @@ class MainWindow(QMainWindow):
         # İzlemeyi durdur; süren oturum varsa son hâliyle kaydedilir.
         if self._update_thread is not None:
             self._update_thread.wait(7000)
+        self._optimize.wait_for_info()
         if self._monitor is not None:
             self._monitor.stop()
             self._monitor.wait(5000)

@@ -22,6 +22,7 @@ UNINSTALL = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 def installed_dirs(monkeypatch):
     """Kayıttaki klasörler bu testlerde "diskte var" sayılır."""
     monkeypatch.setattr("pwrhub.scanners.ubisoft._exists", lambda path: True)
+    monkeypatch.setattr("pwrhub.scanners.gog._exists", lambda path: True)
 
 
 @pytest.fixture
@@ -47,6 +48,8 @@ def fake_registry(monkeypatch):
      ("C:\\GOG Games\\X\\DOSBOX\\DOSBox.exe", '-conf "..\\x.conf" -noconsole')),
     ("C:\\Oyunlar\\Uzun Ad\\oyun.exe -windowed", ("C:\\Oyunlar\\Uzun Ad\\oyun.exe", "-windowed")),
     ("", ("", "")),
+    ("C:\\GOG Games\\Some Game\\start.bat", ("C:\\GOG Games\\Some Game\\start.bat", "")),
+    ("C:\\GOG Games\\X\\run.cmd /q", ("C:\\GOG Games\\X\\run.cmd", "/q")),
     ('"C:\\yarım tırnak\\oyun.exe', ("C:\\yarım tırnak\\oyun.exe", "")),
 ])
 def test_split_command(command, expected):
@@ -136,3 +139,28 @@ def test_run_as_admin_uses_windows_elevation(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.os, "startfile", lambda *a: started.append(a), raising=False)
     assert launcher.launch(game) is None
     assert started == [(str(exe), "runas", "-x", str(exe.parent))]
+
+
+def test_gog_falls_back_to_exe_value_and_keeps_working_dir(fake_registry, monkeypatch):
+    present = {"C:\\GOG\\Oyun", "C:\\GOG\\Oyun\\oyun.exe"}
+    monkeypatch.setattr("pwrhub.scanners.gog._exists", lambda path: path in present)
+    fake_registry[f"{GOG}\\1"] = {   # ayrıştırılan yol diskte yok -> exe değerine dön
+        "gameName": "Oyun", "path": "C:\\GOG\\Oyun", "exe": "C:\\GOG\\Oyun\\oyun.exe",
+        "launchCommand": "C:\\GOG\\Oyun\\yok.exe -x", "launchParam": "-y", "workingDir": "C:\\GOG\\Oyun",
+    }
+    fake_registry[f"{GOG}\\2"] = {   # klasörü silinmiş oyun
+        "gameName": "Silinmiş", "path": "C:\\GOG\\Silinmis", "exe": "C:\\GOG\\Silinmis\\s.exe",
+    }
+    [game] = scan_gog()
+    assert (game.exe_path, game.launch_args, game.working_dir) == ("C:\\GOG\\Oyun\\oyun.exe", "-y", "C:\\GOG\\Oyun")
+
+
+def test_launcher_uses_working_dir(tmp_path, monkeypatch):
+    exe = make_exe(tmp_path / "Oyun" / "DOSBOX" / "dosbox.exe")
+    calls = []
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, cwd: calls.append(cwd) or "proc")
+    game = Game(source=SOURCE_GOG, source_id="1", name="O", exe_path=str(exe), working_dir=str(tmp_path / "Oyun"))
+    launcher.launch(game)
+    game.working_dir = str(tmp_path / "olmayan")          # yoksa exe'nin klasörü
+    launcher.launch(game)
+    assert calls == [str(tmp_path / "Oyun"), str(exe.parent)]

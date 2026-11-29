@@ -89,8 +89,10 @@ def test_report_as_text():
 # ------------------------------------------------------------------ mola hatırlatıcısı
 
 @pytest.mark.parametrize("elapsed, every, last, expected", [
-    (30, 60, 0, None), (61, 60, 0, 1), (90, 60, 1, None), (125, 60, 1, 2),
-    (400, 60, 1, 6), (500, 0, 0, None),
+    (30, 60, 0, None), (61, 60, 0, 60), (90, 60, 60, None), (125, 60, 60, 120),
+    (400, 60, 60, 360), (500, 0, 0, None),
+    (130, 120, 120, None), (240, 120, 120, 240),     # aralık 60'tan 120'ye çıkarıldı
+    (125, 60, 120, None), (180, 60, 120, 180),       # aralık 120'den 60'a indirildi
 ])
 def test_break_due(elapsed, every, last, expected):
     assert reminder.due(elapsed, every, last) == expected

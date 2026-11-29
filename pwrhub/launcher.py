@@ -29,24 +29,27 @@ def _open_uri(uri: str) -> None:
         subprocess.Popen(["xdg-open", uri])
 
 
-def _run_exe(exe: Path, args: str = "", as_admin: bool = False) -> subprocess.Popen | None:
-    """Exe'yi kendi klasöründe çalıştırır (oyunlar dosyalarını oradan arar)."""
+def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
+             working_dir: str = "") -> subprocess.Popen | None:
+    """Exe'yi çalıştırır. Çalışma klasörü verilmemişse exe'nin kendi klasörü
+    kullanılır (oyunlar dosyalarını genelde oradan arar)."""
     if not exe.is_file():
         raise LaunchError(f"Oyun dosyası bulunamadı:\n{exe}")
+    cwd = working_dir if working_dir and Path(working_dir).is_dir() else str(exe.parent)
     if as_admin and sys.platform == "win32":
         # Windows'un yönetici izni penceresi (UAC) gösterilir.
         try:
-            os.startfile(str(exe), "runas", args, str(exe.parent))  # noqa: S606
+            os.startfile(str(exe), "runas", args, cwd)  # noqa: S606
         except OSError as exc:
             raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
         return None
     try:
-        return subprocess.Popen(build_args(str(exe), args), cwd=str(exe.parent))
+        return subprocess.Popen(build_args(str(exe), args), cwd=cwd)
     except OSError as exc:
         # WinError 740: oyun yönetici izni istiyor. Windows'un kendi izin
         # penceresini (UAC) göstermesi için kabuk üzerinden açıyoruz.
         if sys.platform == "win32" and getattr(exc, "winerror", None) == 740:
-            os.startfile(str(exe), "open", args, str(exe.parent))  # noqa: S606
+            os.startfile(str(exe), "open", args, cwd)  # noqa: S606
             return None
         raise LaunchError(f"Oyun başlatılamadı:\n{exc}") from exc
 
@@ -68,7 +71,7 @@ def launch(game: Game) -> subprocess.Popen | None:
                     f"{game.source_label} başlatıcısı açılamadı:\n{exc}"
                 ) from exc
     if game.exe_path:
-        return _run_exe(Path(game.exe_path), game.effective_args, game.run_as_admin)
+        return _run_exe(Path(game.exe_path), game.effective_args, game.run_as_admin, game.working_dir)
     raise LaunchError("Bu oyun için başlatma bilgisi yok.")
 
 

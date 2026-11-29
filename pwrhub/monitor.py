@@ -172,9 +172,10 @@ class MonitorEngine:
         # kaybolduğunda, bekleme süresince olduğu gibi bırakılır.)
         boosted = [p for game_id, items in running.items()
                    if self._use_game_mode.get(game_id, True) for p in items]
+        wanted = any(self._use_game_mode.get(game_id, True) for game_id in self._tracker.active)
         if boosted:
             self._booster.apply(boosted, procs)
-        elif running or not self._tracker.active:
+        elif not wanted:
             self._booster.release()
 
         ended = [e for e in events if e.kind == "ended"]

@@ -171,3 +171,30 @@ def test_refresh_library_end_to_end(db, tmp_path, steam_root, epic_manifests, mo
     db.remove_manual_path(str(tmp_path / "Oyunlar"))
     refresh_library(db)
     assert "Celeste" not in {g.name for g in db.list_games()}
+
+
+def test_store_scan_adopts_manually_added_game(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+
+    folder = tmp_path / "GOG Games" / "Witcher"
+    make_exe(folder / "witcher.exe")
+    db.add_manual_path(str(tmp_path / "GOG Games"), "folder")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    manual = db.list_games()[0]
+    db.rename_game(manual.id, "Benim Witcher'ım")
+    db.set_favorite(manual.id, True)
+    sid = db.start_session(manual.id, datetime(2026, 11, 1, 20, 0))
+    db.touch_session(sid, datetime(2026, 11, 1, 22, 0))
+
+    # Güncellemeden sonra GOG tarayıcısı aynı oyunu buldu.
+    gog = Game(source=SOURCE_GOG, source_id="1207664643", name="The Witcher", install_dir=str(folder),
+               exe_path=str(folder / "witcher.exe"))
+    db.sync_source(SOURCE_GOG, [gog])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert game.id == manual.id and game.source == SOURCE_GOG and game.source_id == "1207664643"
+    assert game.name == "Benim Witcher'ım" and game.favorite and game.total_seconds == 7200
+    assert db.conn.execute("SELECT COUNT(*) FROM games").fetchone()[0] == 1

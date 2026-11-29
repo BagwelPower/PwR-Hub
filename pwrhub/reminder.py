@@ -21,16 +21,20 @@ def interval(db: Database) -> int:
     return value if value in {m for m, _label in OPTIONS} else 0
 
 
-def due(elapsed_minutes: float, every: int, last_sent: int) -> int | None:
-    """Gönderilmesi gereken hatırlatmanın sırası (1, 2, ...) ya da None.
+def due(elapsed_minutes: float, every: int, last_mark: float) -> float | None:
+    """Hatırlatma zamanı geldiyse yeni hatırlatmanın dakika işaretini döndürür.
 
-    Aynı aralık için bir kez gönderilir; PwR Hub bir süre uyuyup uyansa bile
-    kaçırılan hatırlatmalar üst üste gönderilmez, yalnızca sonuncusu gelir.
+    `last_mark`: bu oturumda gönderilen son hatırlatmanın dakikası (yoksa 0).
+    Bir sonraki hatırlatma, sonuncudan `every` dakika sonra gelir; böylece
+    aralık oturum ortasında değiştirilse de doğru çalışır. Kaçırılan
+    hatırlatmalar üst üste gönderilmez, yalnızca sonuncusu gelir.
     """
     if every <= 0:
         return None
-    step = int(elapsed_minutes // every)
-    return step if step >= 1 and step > last_sent else None
+    waited = elapsed_minutes - last_mark
+    if waited < every:
+        return None
+    return last_mark + every * int(waited // every)
 
 
 def long_duration(minutes: float) -> str:

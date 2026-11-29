@@ -91,6 +91,7 @@ _MIGRATIONS = [
     ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "custom_name", "TEXT NOT NULL DEFAULT ''"),
     ("games", "launch_args", "TEXT NOT NULL DEFAULT ''"),
+    ("games", "working_dir", "TEXT NOT NULL DEFAULT ''"),
     ("games", "custom_args", "TEXT NOT NULL DEFAULT ''"),
     ("games", "run_as_admin", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "use_game_mode", "INTEGER NOT NULL DEFAULT 1"),
@@ -99,7 +100,7 @@ _MIGRATIONS = [
 _GAME_COLUMNS = (
     "g.id, g.source, g.source_id, g.name, g.install_dir, g.exe_path, g.launch_uri, "
     "g.cover_path, g.custom_cover, g.installed, g.hidden, g.added_at, g.last_launched_at, "
-    "g.removed, g.favorite, g.custom_name, g.launch_args, g.custom_args, g.run_as_admin, "
+    "g.removed, g.favorite, g.custom_name, g.launch_args, g.working_dir, g.custom_args, g.run_as_admin, "
     "g.use_game_mode, "
     "COALESCE(st.total_seconds, 0) AS total_seconds, "
     "COALESCE(st.session_count, 0) AS session_count, "
@@ -187,6 +188,7 @@ class Database:
             removed=bool(row["removed"]),
             favorite=bool(row["favorite"]),
             launch_args=row["launch_args"],
+            working_dir=row["working_dir"],
             custom_args=row["custom_args"],
             run_as_admin=bool(row["run_as_admin"]),
             use_game_mode=bool(row["use_game_mode"]),
@@ -236,25 +238,59 @@ class Database:
         """
         now = _now()
         with self.conn:
+            if source != SOURCE_MANUAL:
+                self._adopt_manual_rows(source, games)
             self.conn.execute("UPDATE games SET installed = 0 WHERE source = ?", (source,))
             for g in games:
                 self.conn.execute(
                     """
                     INSERT INTO games (source, source_id, name, install_dir, exe_path,
-                                       launch_uri, launch_args, cover_path, installed, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                                       launch_uri, launch_args, working_dir, cover_path,
+                                       installed, added_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     ON CONFLICT (source, source_id) DO UPDATE SET
                         name        = excluded.name,
                         install_dir = excluded.install_dir,
                         exe_path    = excluded.exe_path,
                         launch_uri  = excluded.launch_uri,
                         launch_args = excluded.launch_args,
+                        working_dir = excluded.working_dir,
                         cover_path  = excluded.cover_path,
                         installed   = 1
                     """,
                     (g.source, g.source_id, g.name, g.install_dir, g.exe_path,
-                     g.launch_uri, g.launch_args, g.cover_path, now),
+                     g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
                 )
+
+    def _adopt_manual_rows(self, source: str, games: list[Game]) -> None:
+        """Bir mağaza oyunu, daha önce elle eklenmiş bir oyunla aynı klasördeyse
+        o satırı mağazaya taşır.
+
+        Böylece kullanıcı önce klasörü elle ekleyip sonra mağaza desteği
+        geldiğinde (ör. GOG) oynama geçmişi, adı, kapağı ve ayarları korunur;
+        aynı oyun iki kez görünmez.
+        """
+        manual = {
+            _norm(row["install_dir"]): row["id"]
+            for row in self.conn.execute(
+                "SELECT id, install_dir FROM games WHERE source = ? AND install_dir != ''",
+                (SOURCE_MANUAL,),
+            )
+        }
+        if not manual:
+            return
+        existing = {
+            row["source_id"]
+            for row in self.conn.execute("SELECT source_id FROM games WHERE source = ?", (source,))
+        }
+        for g in games:
+            game_id = manual.pop(_norm(g.install_dir), None)
+            if game_id is not None and g.source_id not in existing:
+                self.conn.execute(
+                    "UPDATE games SET source = ?, source_id = ? WHERE id = ?",
+                    (source, g.source_id, game_id),
+                )
+                existing.add(g.source_id)
 
     def sync_manual(self, games: list[Game]) -> None:
         """Elle eklenen oyunları işler; Steam/Epic'te zaten olanları atlar.
