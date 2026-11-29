@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import boost, optimizer
+from pwrhub import boost, optimizer, sysinfo
 from pwrhub.db import Database
 from pwrhub.matching import GameMatcher
 from pwrhub.procscan import ProcessScanner, SystemReader
+from pwrhub.ui import style
 from pwrhub.ui.widgets import Card, StatTile, tile_row
 
 _REFRESH_MS = 3000
@@ -56,6 +57,21 @@ class OptimizePage(QScrollArea):
         self._temp = StatTile("Ekran kartı sıcaklığı")
         layout.addWidget(tile_row([self._cpu, self._mem, self._disk]))
         layout.addWidget(tile_row([self._gpu, self._vram, self._temp]))
+
+        # Bilgisayarın donanımı (sayfa ilk açıldığında okunur)
+        self._info_card = Card("Bilgisayarın")
+        self._info = QLabel("Okunuyor…")
+        self._info.setObjectName("muted")
+        self._info.setTextFormat(Qt.TextFormat.RichText)
+        self._info.setWordWrap(True)
+        self._info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._info_card.body.addWidget(self._info)
+        self._disk_warning = QLabel()
+        self._disk_warning.setWordWrap(True)
+        self._disk_warning.hide()
+        self._info_card.body.addWidget(self._disk_warning)
+        layout.addWidget(self._info_card)
+        self._sysinfo = None
 
         # Arka plan programları
         programs = Card("Arka planda en çok kaynak kullanan programlar")
@@ -124,12 +140,46 @@ class OptimizePage(QScrollArea):
         if self._scanner is None:
             self._scanner = ProcessScanner()
             self._system = SystemReader()
+        if self._sysinfo is None:
+            self._sysinfo = sysinfo.collect()
+            self._show_sysinfo(self._sysinfo)
         self._matcher = GameMatcher(self._db.list_games(include_hidden=True))
         self._scanner.scan(detailed=True)   # işlemci ölçümü için başlangıç noktası
         self._system.read()
         self._show_programs([])
         QTimer.singleShot(700, self.refresh)
         self._timer.start()
+
+    def _show_sysinfo(self, info: sysinfo.SystemInfo) -> None:
+        def row(label: str, value: str) -> str:
+            return f"<tr><td style='padding-right:18px'>{label}</td><td style='color:{style.TEXT}'>{value}</td></tr>"
+
+        cpu = info.cpu or "Bilinmiyor"
+        if info.cores:
+            cpu += f" · {info.cores} çekirdek / {info.threads} iş parçacığı"
+        gpus = ", ".join(
+            g.name + (f" ({sysinfo.format_bytes(g.memory)})" if g.memory else "") for g in info.gpus
+        ) or "Bilinmiyor"
+        disks = "<br>".join(
+            f"{d.mount}  {sysinfo.format_bytes(d.total)} · %{round(d.free_ratio * 100)} boş" for d in info.disks
+        ) or "Bilinmiyor"
+        self._info.setText(
+            "<table>"
+            + row("İşlemci", cpu)
+            + row("Bellek", f"{info.memory_gb} GB" if info.memory_gb else "Bilinmiyor")
+            + row("Ekran kartı", gpus)
+            + row("Sistem", info.os or "Bilinmiyor")
+            + row("Diskler", disks)
+            + "</table>"
+        )
+        low = info.low_disks
+        if low:
+            names = ", ".join(d.mount for d in low)
+            self._disk_warning.setText(
+                f"<span style='color:{style.STATUS['warning']}'>●</span> <b>{names} diskinde yer azaldı.</b> "
+                "Disk dolmaya yaklaşınca Windows ve oyunlar yavaşlayabilir, güncellemeler inemeyebilir. "
+                "Kullanmadığın dosyaları ya da oyunları silmeyi düşün.")
+        self._disk_warning.setVisible(bool(low))
 
     def hideEvent(self, event) -> None:
         self._timer.stop()

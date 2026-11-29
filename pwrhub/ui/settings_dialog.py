@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import __version__, autostart, config, updater
+from pwrhub import __version__, autostart, config, reminder, updater
 from pwrhub.db import Database
 from pwrhub.export import write_sessions_csv
 from pwrhub.ui.library_dialogs import ManualPathsDialog, RemovedGamesDialog
@@ -90,6 +90,19 @@ class SettingsDialog(QDialog):
         general.body.addWidget(self.updates)
         general.body.addWidget(_note("Açıksa günde en fazla bir kez GitHub'a yalnızca \"en son "
                                      "sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez."))
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Mola hatırlatıcısı"))
+        self.breaks = QComboBox()
+        for minutes, label in reminder.OPTIONS:
+            self.breaks.addItem(label, minutes)
+        self.breaks.setCurrentIndex(max(self.breaks.findData(reminder.interval(db)), 0))
+        self.breaks.currentIndexChanged.connect(
+            lambda _i: db.set_setting(reminder.KEY, str(self.breaks.currentData())))
+        row.addWidget(self.breaks)
+        row.addStretch(1)
+        general.body.addLayout(row)
+        general.body.addWidget(_note("Uzun oturumlarda seçtiğin aralıkla bildirim gösterir."))
         layout.addWidget(general)
 
         # ------------------------------------------------------------- kütüphane

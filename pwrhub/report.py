@@ -267,8 +267,12 @@ def _advice(worst: WorstMoment) -> str:
             "olur; oyun bir SSD'ye kuruluysa daha az hissedilir.")
 
 
-def analyze(samples: list[Sample], game_name: str = "Oyun") -> Report | None:
-    """Bir oturumun örneklerinden rapor üretir. Örnek yoksa None döner."""
+def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) -> Report | None:
+    """Bir oturumun örneklerinden rapor üretir. Örnek yoksa None döner.
+
+    `memory_gb` verilirse (bilgisayarın toplam belleği) bellek sıkışmasında
+    donanımla ilgili öneri de eklenir.
+    """
     if not samples:
         return None
 
@@ -316,6 +320,9 @@ def analyze(samples: list[Sample], game_name: str = "Oyun") -> Report | None:
                 )
         if score >= 25:
             lines.append(_advice(worst))
+            if worst.resource == "mem" and 0 < memory_gb <= 8:
+                lines.append(f"Bilgisayarında {memory_gb} GB bellek var; günümüz oyunlarının "
+                             "çoğu için 16 GB önerilir.")
         else:
             lines.append("Bu kısa süreli bir yükselmeydi; genel olarak bilgisayarın rahattı.")
     if not has_gpu:
@@ -323,3 +330,46 @@ def analyze(samples: list[Sample], game_name: str = "Oyun") -> Report | None:
                      "takılmalar bu rapora yansımaz.")
 
     return Report(score, label, level, average, peak, game_average, over, worst, available, lines)
+
+
+# Önceki oturumlarla karşılaştırmada "belirgin fark" sayılan not farkı
+NOTABLE_DIFF = 15
+
+
+def compare_to_history(score: int, previous: list[int]) -> str | None:
+    """Bu oturumun notunu aynı oyunun önceki oturumlarıyla karşılaştırır.
+
+    Anlamlı bir karşılaştırma için en az 3 önceki oturum gerekir.
+    """
+    if len(previous) < 3:
+        return None
+    average = round(sum(previous) / len(previous))
+    if score - average >= NOTABLE_DIFF:
+        return (f"Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha zorlu geçti. "
+                "Yeni bir güncelleme, arka planda açık kalan bir program ya da ısınma sebep olabilir.")
+    if average - score >= NOTABLE_DIFF:
+        return f"Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha rahat geçti."
+    return f"Bu oturum, bu oyundaki ortalamana ({average}) yakın."
+
+
+TABLE_NAMES = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek", "disk": "Disk",
+               "gpu": "Ekran kartı", "vram": "Ekran kartı belleği", "temp": "Ekran kartı sıcaklığı"}
+
+
+def as_text(result: Report, game_name: str, started: datetime, duration: str,
+            extra: list[str] | None = None) -> str:
+    """Raporu paylaşılabilir düz metne çevirir (forum, Discord vb. için)."""
+    lines = [
+        f"PwR Hub performans raporu: {game_name}",
+        f"{started:%d.%m.%Y %H:%M} · {duration}",
+        f"Zorlanma notu: {result.score}/100 ({result.label})",
+        "",
+    ]
+    lines += [f"- {line}" for line in result.lines + (extra or [])]
+    lines += ["", "Kaynak: ortalama / en yüksek"]
+    for resource in RESOURCES:
+        if resource in OPTIONAL and resource not in result.available:
+            continue
+        lines.append(f"{TABLE_NAMES[resource]}: {format_value(resource, result.average[resource])}"
+                     f" / {format_value(resource, result.peak[resource])}")
+    return "\n".join(lines)

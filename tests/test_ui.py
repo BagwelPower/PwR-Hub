@@ -434,3 +434,59 @@ def test_page_shortcuts(window):
     assert window._pages.currentIndex() == 1
     QTest.keyClick(window, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
     assert window._pages.currentIndex() == 0 and window._search.hasFocus()
+
+
+# ------------------------------------------------------- 1.0: performans özellikleri
+
+def test_break_reminder_in_main_window(window):
+    from pwrhub import reminder
+
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    start = datetime(2026, 11, 20, 20, 0)
+    sid = window._db.start_session(hades.id, start)
+    window._db.touch_session(sid, start + timedelta(minutes=1))
+    window._running.add(hades.id)
+
+    window.check_breaks(start + timedelta(minutes=70))             # kapalı: bildirim yok
+    assert "Mola" not in window._status.text()
+    window._db.set_setting(reminder.KEY, "60")
+    window.check_breaks(start + timedelta(minutes=70))
+    assert "Mola zamanı" in window._status.text() and window._breaks[hades.id] == 1
+    window._status.setText("")
+    window.check_breaks(start + timedelta(minutes=80))             # aynı saat için ikinci kez yok
+    assert window._status.text() == ""
+    window._on_session_ended(hades.id, -1)
+    assert hades.id not in window._breaks
+
+
+def test_report_copy_and_history_line(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    for score in (10, 12, 8):
+        sid = add_session(window._db, hades.id, 30)
+        window._db.set_session_score(sid, score)
+    recorded = add_session(window._db, hades.id, 40, with_samples=True)   # not 80
+    dialog = GameDialog(window._db, window._db.get_game(hades.id), recorded)
+    panel = dialog._report
+    assert "belirgin şekilde daha zorlu" in panel._text.text()
+    panel._copy.click()
+    copied = QApplication.clipboard().text()
+    assert copied.startswith("PwR Hub performans raporu: Hades") and "daha zorlu" in copied
+    assert panel._copy.text() == "Kopyalandı"
+    dialog.close()
+
+
+def test_optimize_page_shows_system_info(window, monkeypatch):
+    from pwrhub import sysinfo
+
+    fake = sysinfo.SystemInfo(cpu="Deneme İşlemci", cores=6, threads=12, memory=16 * 1024 ** 3,
+                              gpus=[sysinfo.Gpu("Deneme Ekran Kartı", 8 * 1024 ** 3)], os="Windows 11 Pro 23H2",
+                              disks=[sysinfo.Disk("C:\\", 500 * 1024 ** 3, 8 * 1024 ** 3)])
+    monkeypatch.setattr(sysinfo, "collect", lambda: fake)
+    window._show_page(2)
+    QApplication.processEvents()
+    page = window._optimize
+    text = page._info.text()
+    assert "Deneme İşlemci · 6 çekirdek / 12 iş parçacığı" in text and "16 GB" in text
+    assert "Deneme Ekran Kartı (8.0 GB)" in text and "Windows 11 Pro 23H2" in text
+    assert page._disk_warning.isVisible() and "C:\\ diskinde yer azaldı" in page._disk_warning.text()
+    window._show_page(0)

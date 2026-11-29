@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import shutil
 import time
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QModelIndex, QPoint, Qt, QThread, QTimer, QUrl, Signal
@@ -36,7 +37,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import config, launcher, report, stats, updater
+from pwrhub import config, launcher, reminder, report, stats, updater
 from pwrhub.db import Database
 from pwrhub.library import refresh_library
 from pwrhub.models import SOURCE_LABELS, Game
@@ -146,6 +147,7 @@ class MainWindow(QMainWindow):
         self._last_launch: dict[int, float] = {}
         self._filter = "all"
         self._update_thread: UpdateThread | None = None
+        self._breaks: dict[int, int] = {}       # oyun -> gönderilen son mola hatırlatması
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
         self._dialogs: list[GameDialog] = []  # açık ayrıntı pencereleri
@@ -235,6 +237,12 @@ class MainWindow(QMainWindow):
         self.start_scan()
         self.start_monitor()
         self.setup_tray()
+        # Mola hatırlatıcısı dakikada bir bakar (kapalıysa hiçbir şey yapmaz).
+        self._break_timer = QTimer(self)
+        self._break_timer.setInterval(60_000)
+        self._break_timer.timeout.connect(self.check_breaks)
+        self._break_timer.start()
+
         # Güncelleme denetimi açılıştan biraz sonra (açılışı yavaşlatmasın).
         QTimer.singleShot(6000, self.check_for_updates)
 
@@ -580,8 +588,31 @@ class MainWindow(QMainWindow):
         if game:
             self._flash_status(f"{game.name} oynanıyor; oturum ve performans kaydediliyor.", 8000)
 
+    def check_breaks(self, now: datetime | None = None) -> None:
+        """Uzun süredir açık oyunlar için mola hatırlatması gönderir."""
+        every = reminder.interval(self._db)
+        if not every:
+            return
+        now = now or datetime.now()
+        for game_id in list(self._running):
+            session = self._db.last_session(game_id)
+            game = self._db.get_game(game_id)
+            if session is None or game is None:
+                continue
+            elapsed = (now - session.started_at).total_seconds() / 60
+            step = reminder.due(elapsed, every, self._breaks.get(game_id, 0))
+            if step is None:
+                continue
+            self._breaks[game_id] = step
+            title, text = reminder.message(game.name, step * every)
+            if self._tray is not None:
+                self._tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Information, 10_000)
+            else:
+                self._flash_status(f"{title}. {text}", 15_000)
+
     def _on_session_ended(self, game_id: int, session_id: int) -> None:
         self._running.discard(game_id)
+        self._breaks.pop(game_id, None)
         self.reload_games()
         if self._pages.currentIndex() == 1:
             self._stats.refresh()

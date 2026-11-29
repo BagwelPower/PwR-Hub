@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+import psutil
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QGridLayout,
     QHBoxLayout,
@@ -33,6 +35,11 @@ class ReportPanel(Card):
 
     def __init__(self, parent=None):
         super().__init__("Performans raporu", parent)
+        self._report_text = ""
+        self._copy = QPushButton("Raporu kopyala")
+        self._copy.setToolTip("Raporu düz metin olarak panoya kopyalar (forum, Discord vb. için)")
+        self._copy.clicked.connect(self._copy_report)
+        self.header.addWidget(self._copy)
 
         # Zorlanma notu ve etiketi
         head = QHBoxLayout()
@@ -84,8 +91,9 @@ class ReportPanel(Card):
 
     def show_session(self, db: Database, game: Game, session: Session | None) -> None:
         samples = db.list_samples(session.id) if session else []
-        result = report.analyze(samples, game.name)
+        result = report.analyze(samples, game.name, memory_gb=_memory_gb())
         has_report = result is not None
+        self._copy.setEnabled(has_report)
         self._table.setVisible(has_report)
         self._chart.setVisible(has_report)
         self._score.setVisible(has_report)
@@ -108,7 +116,16 @@ class ReportPanel(Card):
             f"<b style='font-size:16px'>{result.label}</b><br>"
             f"<span style='color:{style.TEXT_MUTED}'>Zorlanma notu: 0 rahat, 100 sürekli sınırda</span>"
         )
-        self._text.setText("<br>".join(result.lines))
+        lines = list(result.lines)
+        previous = [s.strain_score for s in db.list_sessions(game.id)
+                    if s.id != session.id and s.strain_score is not None]
+        comparison = report.compare_to_history(result.score, previous)
+        if comparison:
+            lines.append(comparison)
+        self._text.setText("<br>".join(lines))
+        self._report_text = report.as_text(
+            result, game.name, session.started_at, stats.format_duration(session.duration_s),
+            extra=[comparison] if comparison else None)
 
         for resource in report.OPTIONAL:
             for widget in self._row_widgets[resource]:
@@ -127,6 +144,22 @@ class ReportPanel(Card):
             marker=worst.ts if worst else None,
             marker_text="En zor an",
         )
+
+
+    def _copy_report(self) -> None:
+        if not self._report_text:
+            return
+        QApplication.clipboard().setText(self._report_text)
+        self._copy.setText("Kopyalandı")
+        QTimer.singleShot(2000, lambda: self._copy.setText("Raporu kopyala"))
+
+
+def _memory_gb() -> int:
+    """Bilgisayarın toplam belleği, GB (rapor önerileri için)."""
+    try:
+        return round(psutil.virtual_memory().total / 1024 ** 3)
+    except Exception:
+        return 0
 
 
 class GameDialog(QDialog):
