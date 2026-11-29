@@ -7,14 +7,20 @@ Bunu çalıştırılacak dosya ve bağımsız değişkenler olarak ayırırız.
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
 import sys
 
 
-def split_command(command: str) -> tuple[str, str]:
-    """'"C:\\a b\\oyun.exe" -x' -> ('C:\\a b\\oyun.exe', '-x')."""
+def split_command(command: str, exists=os.path.isfile) -> tuple[str, str]:
+    """'"C:\\a b\\oyun.exe" -x' -> ('C:\\a b\\oyun.exe', '-x').
+
+    Tırnaksız komutlarda klasör adında da ".exe" geçebilir ("Site.com
+    Collection\\..."): olası bölme noktalarından diskte gerçekten bulunan en
+    uzun dosya seçilir; hiçbiri bulunamazsa ilk aday kullanılır.
+    """
     command = command.strip()
     if not command:
         return "", ""
@@ -24,9 +30,10 @@ def split_command(command: str) -> tuple[str, str]:
             return command.strip('"'), ""
         return command[1:end], command[end + 1:].strip()
     # Tırnaksız: yol çalıştırılabilir bir uzantıyla biter (yolda boşluk olabilir).
-    match = re.match(r"(.+?\.(?:exe|bat|cmd|com))(\s+.*)?$", command, re.IGNORECASE)
-    if match:
-        return match.group(1), (match.group(2) or "").strip()
+    ends = [m.end() for m in re.finditer(r"\.(?:exe|bat|cmd|com)(?=\s|$)", command, re.IGNORECASE)]
+    if ends:
+        chosen = next((end for end in reversed(ends) if exists(command[:end])), ends[0])
+        return command[:chosen], command[chosen:].strip()
     first, _, rest = command.partition(" ")
     return first, rest.strip()
 

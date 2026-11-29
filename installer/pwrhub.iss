@@ -61,9 +61,14 @@ Name: "{autodesktop}\PwR Hub"; Filename: "{app}\PwRHub.exe"; Tasks: desktopicon
 Filename: "{app}\PwRHub.exe"; Description: "{cm:LaunchProgram,PwR Hub}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// Kaldırılırken "Windows açılınca başlat" kaydını da temizle.
+// Kaldırılırken "Windows açılınca başlat" kaydını da temizle; ama yalnızca bu
+// kuruluma aitse (taşınabilir PwRHub.exe'nin kaydına dokunma).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Value: String;
 begin
-  if CurUninstallStep = usUninstall then
+  if (CurUninstallStep = usUninstall) and
+     RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'PwRHub', Value) and
+     (Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Value)) > 0) then
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'PwRHub');
 end;

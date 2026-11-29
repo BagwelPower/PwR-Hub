@@ -44,11 +44,17 @@ def make_backup(db_path: Path, today: date | None = None) -> Path | None:
     today = today or date.today()
     target = backups_dir(db_path) / f"{_PREFIX}{today.isoformat()}.db"
     tmp = target.with_suffix(".tmp")
+    for stale in backups_dir(db_path).glob("*.tmp"):   # önceki başarısız denemelerden kalanlar
+        stale.unlink(missing_ok=True)
     source = sqlite3.connect(str(db_path))
     dest = sqlite3.connect(str(tmp))
     try:
         with dest:
             source.backup(dest)   # SQLite'ın kendi yedekleme işlemi
+    except Exception:
+        dest.close()
+        tmp.unlink(missing_ok=True)   # yarım kopya yer kaplamasın
+        raise
     finally:
         dest.close()
         source.close()

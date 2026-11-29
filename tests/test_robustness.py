@@ -204,3 +204,31 @@ def test_unresponsive_first_instance_is_reported(tmp_path, monkeypatch):
         time.sleep(0.01)
     assert second.stdout.read().strip() == "False"
     silent.close()
+
+
+def test_failed_backup_leaves_no_temp_file(tmp_path, monkeypatch):
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path)
+    (backup.backups_dir(path) / "pwrhub-2026-10-01.tmp").write_bytes(b"eski yarim")
+
+    class FailingConnection:
+        def __init__(self, real):
+            self._real = real
+
+        def backup(self, dest):
+            raise sqlite3.OperationalError("disk dolu")
+
+        def close(self):
+            self._real.close()
+
+    real_connect = sqlite3.connect
+    calls = []
+
+    def fake_connect(name, *a, **k):
+        conn = real_connect(name, *a, **k)
+        calls.append(name)
+        return FailingConnection(conn) if len(calls) == 1 else conn
+
+    monkeypatch.setattr(backup.sqlite3, "connect", fake_connect)
+    assert backup.backup_if_due(path, date(2026, 11, 2)) is False
+    assert not list(backup.backups_dir(path).glob("*.tmp"))

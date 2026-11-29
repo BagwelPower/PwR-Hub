@@ -223,6 +223,46 @@ def test_adoption_handles_subfolder_exe_and_multiple_rows(db, tmp_path):
     db.sync_source(SOURCE_GOG, [gog])
     from pwrhub.library import scan_manual
     db.sync_manual(scan_manual(db.list_manual_paths()))
+    games = {g.source: g for g in db.list_games()}
+    assert set(games) == {SOURCE_GOG, "manual"}
+    game = games[SOURCE_GOG]                                           # alt klasördeki exe taşındı
+    assert game.id == played.id and game.session_count == 2
+    tool = games["manual"]                                             # oyunun klasöründeki araç ayrı kaldı
+    assert tool.exe_path == str(launcher_exe) and tool.session_count == 1
+
+
+def test_duplicate_manual_rows_of_same_game_are_merged(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+    from pwrhub.scanners.folder import scan_exe
+
+    root = tmp_path / "Lib" / "Hades"
+    exe = make_exe(root / "Hades.exe")
+    db.add_manual_path(str(tmp_path / "Lib"), "folder")        # klasör olarak
+    db.add_manual_path(str(exe), "exe")                         # ve tek exe olarak eklenmiş
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert len(db.list_games()) == 2
+    for hour, game in zip((18, 20), db.list_games()):
+        sid = db.start_session(game.id, datetime(2026, 11, 1, hour, 0))
+        db.touch_session(sid, datetime(2026, 11, 1, hour, 30))
+    db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="9", name="Hades", install_dir=str(root),
+                                     exe_path=str(exe))])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
     [game] = db.list_games()
-    assert game.id == played.id and game.source == SOURCE_GOG        # en çok oynanan taşındı
-    assert game.session_count == 3 and game.total_seconds == 3 * 1800  # diğerinin geçmişi eklendi
+    assert game.source == SOURCE_GOG and game.session_count == 2
+    assert scan_exe(exe).source_id != game.source_id
+
+
+def test_tool_inside_steam_game_folder_stays_in_library(db, tmp_path):
+    from pwrhub.scanners.folder import scan_exe
+
+    game_dir = tmp_path / "steamapps" / "common" / "Cyberpunk 2077"
+    tool = make_exe(game_dir / "bin" / "x64" / "REDprelauncher.exe")
+    root_exe = make_exe(game_dir / "Cyberpunk2077.exe")
+    db.sync_source(SOURCE_STEAM, [steam("1091500", "Cyberpunk 2077", install_dir=str(game_dir))])
+    db.sync_manual([scan_exe(tool), scan_exe(root_exe)])
+    names = sorted(g.name for g in db.list_games())
+    # Alt klasördeki araç ayrı kalır; ana klasördeki exe Steam oyununun kendisi sayılır.
+    assert names == ["Cyberpunk 2077", "REDprelauncher"]

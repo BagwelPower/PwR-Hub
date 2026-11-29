@@ -29,6 +29,21 @@ def _open_uri(uri: str) -> None:
         subprocess.Popen(["xdg-open", uri])
 
 
+# Kullanıcı Windows'un yönetici izni penceresinde "Hayır" dedi.
+_ERROR_CANCELLED = 1223
+
+
+def _start_elevated(exe: Path, verb: str, args: str, cwd: str) -> None:
+    """Kabuk üzerinden başlatır (gerekirse Windows izin sorar). Kullanıcı izni
+    reddederse sessizce vazgeçilir; başka hatalar anlaşılır mesaja çevrilir."""
+    try:
+        os.startfile(str(exe), verb, args, cwd)  # noqa: S606
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == _ERROR_CANCELLED:
+            return
+        raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
+
+
 def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
              working_dir: str = "") -> subprocess.Popen | None:
     """Exe'yi çalıştırır. Çalışma klasörü verilmemişse exe'nin kendi klasörü
@@ -38,10 +53,7 @@ def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
     cwd = working_dir if working_dir and Path(working_dir).is_dir() else str(exe.parent)
     if as_admin and sys.platform == "win32":
         # Windows'un yönetici izni penceresi (UAC) gösterilir.
-        try:
-            os.startfile(str(exe), "runas", args, cwd)  # noqa: S606
-        except OSError as exc:
-            raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
+        _start_elevated(exe, "runas", args, cwd)
         return None
     try:
         return subprocess.Popen(build_args(str(exe), args), cwd=cwd)
@@ -49,7 +61,7 @@ def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
         # WinError 740: oyun yönetici izni istiyor. Windows'un kendi izin
         # penceresini (UAC) göstermesi için kabuk üzerinden açıyoruz.
         if sys.platform == "win32" and getattr(exc, "winerror", None) == 740:
-            os.startfile(str(exe), "open", args, cwd)  # noqa: S606
+            _start_elevated(exe, "open", args, cwd)
             return None
         raise LaunchError(f"Oyun başlatılamadı:\n{exc}") from exc
 

@@ -136,6 +136,25 @@ def _norm(path: str) -> str:
     return os.path.normcase(os.path.normpath(path)).lower() if path else ""
 
 
+def _same_game(manual_dir: str, manual_exe: str, manual_is_exe: bool,
+               store_dir: str, store_exe: str) -> bool:
+    """Elle eklenmiş bir oyun, mağazadaki bir oyunla aynı mı? (yollar _norm'lanmış)
+
+    - Klasör olarak eklenen: klasörü mağaza oyununun klasörü ya da onun içi.
+    - Tek .exe olarak eklenen: kullanıcı o dosyayı bilerek seçmiştir; yalnızca
+      mağazanın çalıştırdığı dosyanın kendisiyse (mağaza exe bildirmiyorsa,
+      exe oyunun ana klasöründeyse) aynı oyun sayılır. Böylece oyun
+      klasöründeki araçlar (mod başlatıcısı, editör) ayrı kalır.
+    """
+    if not store_dir:
+        return False
+    if manual_is_exe:
+        if store_exe:
+            return manual_exe == store_exe
+        return manual_dir == store_dir
+    return _inside(manual_dir, store_dir)
+
+
 def _inside(path: str, folder: str) -> bool:
     """`path`, `folder`ün kendisi ya da onun içinde mi? (ikisi de _norm'lanmış)"""
     if not path or not folder:
@@ -269,19 +288,29 @@ class Database:
                      g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
                 )
 
-    def _adopt_manual_rows(self, source: str, games: list[Game]) -> None:
-        """Bir mağaza oyunu, daha önce elle eklenmiş oyunlarla aynı klasördeyse
-        (ya da elle eklenen .exe o klasörün içindeyse) o satırı mağazaya taşır.
+    def _store_games(self) -> list[tuple[str, str]]:
+        """Kurulu mağaza oyunlarının (klasör, exe) ikilileri (_norm'lanmış)."""
+        return [
+            (_norm(row["install_dir"]), _norm(row["exe_path"]))
+            for row in self.conn.execute(
+                "SELECT install_dir, exe_path FROM games WHERE source != ? AND installed = 1 "
+                "AND install_dir != ''", (SOURCE_MANUAL,))
+        ]
 
-        Böylece kullanıcı önce klasörü elle ekleyip sonra mağaza desteği
+    def _adopt_manual_rows(self, source: str, games: list[Game]) -> None:
+        """Bir mağaza oyunu daha önce elle eklenmiş oyunla aynıysa (bkz.
+        `_same_game`) o satırı mağazaya taşır.
+
+        Böylece kullanıcı önce oyunu elle ekleyip sonra mağaza desteği
         geldiğinde (ör. GOG) oynama geçmişi, adı, kapağı ve ayarları korunur;
-        aynı oyun iki kez görünmez. Aynı klasörde birden çok elle eklenmiş
+        aynı oyun iki kez görünmez. Aynı oyun için birden çok elle eklenmiş
         satır varsa en çok oynanan taşınır, diğerlerinin oynama geçmişi ona
-        eklenir.
+        eklenir. Oyunun klasöründen elle eklenmiş başka araçlara (mod
+        başlatıcısı, editör vb.) dokunulmaz.
         """
         rows = self.conn.execute(
             """
-            SELECT g.id, g.install_dir, g.exe_path, COALESCE(SUM(s.duration_s), 0) AS played
+            SELECT g.id, g.source_id, g.install_dir, g.exe_path, COALESCE(SUM(s.duration_s), 0) AS played
             FROM games g LEFT JOIN sessions s ON s.game_id = g.id
             WHERE g.source = ? GROUP BY g.id
             """,
@@ -295,16 +324,17 @@ class Database:
         }
         taken: set[int] = set()
         for g in games:
-            base = _norm(g.install_dir)
-            if not base or g.source_id in existing:
+            store_dir, store_exe = _norm(g.install_dir), _norm(g.exe_path)
+            if not store_dir or g.source_id in existing:
                 continue
-            candidates = [r for r in rows if r["id"] not in taken and (
-                _inside(_norm(r["install_dir"]), base) or _inside(_norm(r["exe_path"]), base))]
+            candidates = [
+                r for r in rows if r["id"] not in taken and _same_game(
+                    _norm(r["install_dir"]), _norm(r["exe_path"]), r["source_id"] == _norm(r["exe_path"]),
+                    store_dir, store_exe)
+            ]
             if not candidates:
                 continue
-            store_exe = os.path.basename(_norm(g.exe_path))
-            candidates.sort(key=lambda r: (r["played"], os.path.basename(_norm(r["exe_path"])) == store_exe),
-                            reverse=True)
+            candidates.sort(key=lambda r: r["played"], reverse=True)
             keep, others = candidates[0], candidates[1:]
             self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
                               (source, g.source_id, keep["id"]))
@@ -319,17 +349,12 @@ class Database:
         Kullanıcı Steam kütüphane klasörünü elle de eklerse aynı oyun iki kez
         görünmesin diye kurulum klasörü çakışanlar elenir.
         """
-        known = [
-            _norm(row["install_dir"])
-            for row in self.conn.execute(
-                "SELECT install_dir FROM games WHERE source != ? AND installed = 1 AND install_dir != ''",
-                (SOURCE_MANUAL,),
-            )
-        ]
+        stores = self._store_games()
         unique: dict[str, Game] = {}
         for g in games:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
-            if not any(_inside(folder, k) or _inside(exe, k) for k in known):
+            is_exe = g.source_id == exe
+            if not any(_same_game(folder, exe, is_exe, s_dir, s_exe) for s_dir, s_exe in stores):
                 unique.setdefault(g.source_id, g)
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 

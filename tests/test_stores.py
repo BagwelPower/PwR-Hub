@@ -169,3 +169,33 @@ def test_launcher_uses_working_dir(tmp_path, monkeypatch):
 def test_build_args_survives_unbalanced_quote():
     if sys.platform != "win32":
         assert build_args("/a/o", '-name "Kayıt') == ["/a/o", "-name", '"Kayıt']
+
+
+def test_split_command_prefers_existing_file_for_dotted_folders():
+    command = "C:\\Games\\Site.com Collection\\Game\\game.exe -nointro"
+    real = "C:\\Games\\Site.com Collection\\Game\\game.exe"
+    assert split_command(command, exists=lambda p: p == real) == (real, "-nointro")
+    assert split_command(command, exists=lambda p: False)[0] == "C:\\Games\\Site.com"   # bulunamazsa ilk aday
+
+
+def test_cancelled_uac_prompt_is_silent(tmp_path, monkeypatch):
+    exe = make_exe(tmp_path / "admin.exe")
+    game = Game(source=SOURCE_MANUAL, source_id="x", name="A", exe_path=str(exe), run_as_admin=True)
+    monkeypatch.setattr(launcher.sys, "platform", "win32")
+
+    def cancelled(*args):
+        error = OSError("İşlem kullanıcı tarafından iptal edildi")
+        error.winerror = 1223
+        raise error
+
+    monkeypatch.setattr(launcher.os, "startfile", cancelled, raising=False)
+    assert launcher.launch(game) is None                       # hata penceresi yok
+
+    def denied(*args):
+        error = OSError("erişim engellendi")
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(launcher.os, "startfile", denied, raising=False)
+    with pytest.raises(launcher.LaunchError, match="yönetici olarak"):
+        launcher.launch(game)

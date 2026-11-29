@@ -67,8 +67,6 @@ def main() -> int:
         )
         return 0
 
-    server = single_instance.InstanceServer()
-    single_instance.hold_mutex()
     db_path = config.db_path()
     try:
         db, recovery_note = backup.open_database(db_path)
@@ -76,9 +74,11 @@ def main() -> int:
         logging.getLogger("pwrhub").error("%s", exc)
         QMessageBox.critical(None, "PwR Hub açılamadı",
                              f"{exc}\n\nBilgisayarı yeniden başlatıp tekrar dene. Verilerine dokunulmadı.")
-        server.close()
         lock.unlock()
         return 1
+    # İkinci açılışları dinlemeye ancak veritabanı açıldıktan sonra başla.
+    server = single_instance.InstanceServer()
+    single_instance.hold_mutex()
     window = MainWindow(db, db_path)
     server.message.connect(lambda _message: window.show_window())
     if recovery_note:
