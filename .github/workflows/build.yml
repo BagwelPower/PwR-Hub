@@ -1,8 +1,10 @@
-# Her gönderimde testleri çalıştırır ve Windows için tek dosyalık PwRHub.exe üretir.
-# Üretilen dosya, GitHub'da ilgili çalıştırmanın "Artifacts" bölümünden indirilir.
+# Her gönderimde testleri Windows'ta çalıştırır ve iki dosya üretir:
+#   - PwRHub.exe                 tek dosya, taşınabilir (kurulum gerektirmez)
+#   - PwRHub-Kurulum-<sürüm>.exe kurulum sihirbazı (Başlat menüsü, kaldırma, hızlı açılış)
+# Üretilen dosyalar, GitHub'da ilgili çalıştırmanın "Artifacts" bölümünden indirilir.
 #
 # Yeni sürüm yayınlamak için pwrhub/__init__.py içindeki sürüm numarasını
-# artırıp main dalına gönderin: o numara için henüz yayın yoksa PwRHub.exe
+# artırıp main dalına gönderin: o numara için henüz yayın yoksa iki dosya da
 # kendiliğinden deponun "Releases" bölümüne eklenir.
 name: Derle ve sına
 
@@ -28,13 +30,31 @@ jobs:
         run: python -m pytest
         env:
           QT_QPA_PLATFORM: offscreen
-      - name: PwRHub.exe derle
+
+      - name: Taşınabilir PwRHub.exe derle
         run: python -m PyInstaller --noconfirm --clean pwrhub.spec
+      - name: Kurulum için klasör sürümünü derle
+        run: python -m PyInstaller --noconfirm pwrhub.spec
+        env:
+          PWRHUB_ONEDIR: "1"
+      - name: Kurulum sihirbazını derle
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = python -c "import pwrhub; print(pwrhub.__version__)"
+          & $iscc "/DAppVersion=$version" installer\pwrhub.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist\PwRHub-Kurulum-*.exe | Format-Table Name, Length
+
       - uses: actions/upload-artifact@v4
         with:
           name: PwRHub-windows
-          path: dist/PwRHub.exe
-      - name: Derlenen dosya açılıp kapanabiliyor mu
+          path: |
+            dist/PwRHub.exe
+            dist/PwRHub-Kurulum-*.exe
+
+      - name: Taşınabilir dosya açılıp kapanabiliyor mu
         shell: pwsh
         env:
           PWRHUB_DATA_DIR: ${{ runner.temp }}\pwrhub-selftest
@@ -46,6 +66,35 @@ jobs:
           Write-Host "--- pwrhub.log ---"
           Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -ErrorAction SilentlyContinue
           exit $p.ExitCode
+
+      - name: Kurulum, kurulan uygulama ve kaldırma
+        shell: pwsh
+        env:
+          PWRHUB_DATA_DIR: ${{ runner.temp }}\pwrhub-kurulum-test
+        run: |
+          $setup = (Get-ChildItem dist\PwRHub-Kurulum-*.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "PwR Hub"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"" -PassThru -Wait
+          Write-Host "Kurulum çıkış kodu: $($p.ExitCode)"
+          if (-not (Test-Path "$dir\PwRHub.exe")) { Write-Host "Kurulmadı"; exit 1 }
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\PwR Hub\PwR Hub.lnk"
+          if (-not (Test-Path $menu)) { Write-Host "Başlat menüsü kısayolu yok"; exit 1 }
+
+          # Kurulan uygulama açılıp kapanıyor mu, ne kadar sürede?
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          $app = Start-Process "$dir\PwRHub.exe" -ArgumentList "--selftest" -PassThru
+          $null = $app.Handle
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); Write-Host "Zaman aşımı"; exit 1 }
+          Write-Host "Kurulan uygulama çıkış kodu: $($app.ExitCode) ($([int]$watch.Elapsed.TotalSeconds) sn, 4 sn'si bekleme)"
+          if ($app.ExitCode -ne 0) { Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log"; exit 1 }
+
+          $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
+          Start-Sleep -Seconds 5   # kaldırıcı kendini kopyalayıp bitirir
+          if (Test-Path "$dir\PwRHub.exe") { Write-Host "Kaldırılmadı"; exit 1 }
+          if (Test-Path $menu) { Write-Host "Kısayol kaldı"; exit 1 }
+          if (-not (Test-Path "$env:PWRHUB_DATA_DIR\pwrhub.db")) { Write-Host "Kullanıcı verisi silinmemeliydi"; exit 1 }
+          Write-Host "Kurulum ve kaldırma sorunsuz; kullanıcı verisi korundu."
+
       - name: Sürümü yayınla
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh
@@ -56,5 +105,6 @@ jobs:
           $tag = "v$version"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { Write-Host "$tag zaten yayınlanmış; atlanıyor."; exit 0 }
-          gh release create $tag dist\PwRHub.exe --target "${{ github.sha }}" `
+          $setup = (Get-ChildItem dist\PwRHub-Kurulum-*.exe | Select-Object -First 1).FullName
+          gh release create $tag $setup dist\PwRHub.exe --target "${{ github.sha }}" `
             --title "PwR Hub $tag" --notes-file docs\surum-notu.md

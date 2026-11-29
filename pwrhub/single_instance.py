@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import getpass
 import hashlib
+import sys
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -22,6 +23,24 @@ ACK = b"ok"   # ilk kopyanın "mesajı aldım" yanıtı
 def channel_name() -> str:
     key = f"{getpass.getuser()}|{config.data_dir()}".encode("utf-8")
     return "PwRHub-" + hashlib.sha1(key).hexdigest()[:12]
+
+
+MUTEX_NAME = "PwRHubRunningMutex"   # kurulum sihirbazı bu adla uygulamanın açık olduğunu anlar
+_mutex = None
+
+
+def hold_mutex() -> None:
+    """Windows'ta, uygulama açık kaldıkça adlandırılmış bir mutex tutar.
+
+    Kurulum ve kaldırma sihirbazı bu sayede "PwR Hub açık, kapat" uyarısı
+    verebilir. Windows dışında bir şey yapmaz.
+    """
+    global _mutex
+    if sys.platform != "win32" or _mutex is not None:
+        return
+    import ctypes
+
+    _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX_NAME)
 
 
 def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:

@@ -68,6 +68,7 @@ def main() -> int:
         return 0
 
     server = single_instance.InstanceServer()
+    single_instance.hold_mutex()
     db_path = config.db_path()
     db, recovery_note = backup.open_database(db_path)
     window = MainWindow(db, db_path)
