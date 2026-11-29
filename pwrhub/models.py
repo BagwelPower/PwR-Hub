@@ -9,11 +9,15 @@ from datetime import datetime
 SOURCE_STEAM = "steam"
 SOURCE_EPIC = "epic"
 SOURCE_MANUAL = "manual"
+SOURCE_GOG = "gog"
+SOURCE_UBISOFT = "ubisoft"
 
 # Arayüzde gösterilecek kaynak adları
 SOURCE_LABELS = {
     SOURCE_STEAM: "Steam",
     SOURCE_EPIC: "Epic Games",
+    SOURCE_GOG: "GOG",
+    SOURCE_UBISOFT: "Ubisoft Connect",
     SOURCE_MANUAL: "Elle eklendi",
 }
 
@@ -34,6 +38,7 @@ class Game:
     install_dir: str = ""
     exe_path: str = ""       # doğrudan çalıştırılacak dosya (elle eklenenler ve yedek yol)
     launch_uri: str = ""     # steam:// ya da com.epicgames.launcher:// adresi
+    launch_args: str = ""    # tarayıcının bulduğu başlatma bağımsız değişkenleri (ör. GOG)
     cover_path: str = ""     # tarayıcının yerelde bulduğu kapak resmi
     custom_cover: str = ""   # kullanıcının seçtiği kapak (varsa bu kullanılır)
     installed: bool = True   # son taramada bulundu mu
@@ -42,6 +47,9 @@ class Game:
     favorite: bool = False   # favorilere eklendi mi
     custom_name: str = ""    # kullanıcının verdiği ad (boşsa taramada bulunan ad)
     original_name: str = ""  # taramada bulunan ad
+    custom_args: str = ""    # kullanıcının eklediği başlatma bağımsız değişkenleri
+    run_as_admin: bool = False   # .exe'den başlatılan oyunu yönetici olarak çalıştır
+    use_game_mode: bool = True   # Oyun Modu açıksa bu oyunda uygulansın mı
     added_at: str = ""       # ISO tarih (kütüphaneye ilk eklenme)
     last_launched_at: str = ""  # ISO tarih (PwR Hub'dan son başlatma)
     id: int | None = None    # veritabanı kimliği
@@ -59,6 +67,16 @@ class Game:
     def last_activity(self) -> str:
         """Son oynanma (yoksa PwR Hub'dan son başlatma) zamanı; sıralama için."""
         return max(self.last_played_at, self.last_launched_at)
+
+    @property
+    def launches_exe(self) -> bool:
+        """Oyun doğrudan .exe'den mi başlatılıyor (mağaza başlatıcısı yerine)?"""
+        return not self.launch_uri and bool(self.exe_path)
+
+    @property
+    def effective_args(self) -> str:
+        """Başlatırken kullanılacak bağımsız değişkenler: bulunanlar + kullanıcınınkiler."""
+        return " ".join(part for part in (self.launch_args.strip(), self.custom_args.strip()) if part)
 
     @property
     def source_label(self) -> str:

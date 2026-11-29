@@ -1,0 +1,48 @@
+"""Ubisoft Connect ile kurulan oyunları kayıt defterinden bulur.
+
+Kurulum klasörleri:
+    HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs\\<kimlik>  (InstallDir)
+Oyunun adı Windows'un "Program Ekle/Kaldır" kaydından okunur:
+    HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Uplay Install <kimlik>
+Oyun Ubisoft Connect üzerinden başlatılır (giriş ve bulut kaydı için gerekli).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import PureWindowsPath
+
+from pwrhub import registry
+from pwrhub.models import SOURCE_UBISOFT, Game
+
+log = logging.getLogger(__name__)
+
+INSTALLS_KEY = r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs"
+UNINSTALL_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Uplay Install {}"
+
+
+def scan_ubisoft() -> list[Game]:
+    games: list[Game] = []
+    for game_id in registry.subkeys(registry.HKLM, INSTALLS_KEY):
+        install = str(registry.values(registry.HKLM, f"{INSTALLS_KEY}\\{game_id}")
+                      .get("installdir", "")).strip()
+        if not install:
+            continue
+        install = str(PureWindowsPath(install.replace("/", "\\")))
+        if os.name == "nt" and not os.path.isdir(install):
+            continue   # kaydı kalmış ama silinmiş oyun
+        name = str(registry.values(registry.HKLM, UNINSTALL_KEY.format(game_id))
+                   .get("displayname", "")).strip()
+        if not name:
+            name = PureWindowsPath(install).name or f"Ubisoft oyunu {game_id}"
+        games.append(Game(
+            source=SOURCE_UBISOFT,
+            source_id=game_id,
+            name=name,
+            install_dir=install,
+            launch_uri=f"uplay://launch/{game_id}/0",
+        ))
+    if not games:
+        log.info("Ubisoft Connect oyunu bulunamadı.")
+    return games

@@ -90,12 +90,17 @@ _MIGRATIONS = [
     ("games", "removed", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "custom_name", "TEXT NOT NULL DEFAULT ''"),
+    ("games", "launch_args", "TEXT NOT NULL DEFAULT ''"),
+    ("games", "custom_args", "TEXT NOT NULL DEFAULT ''"),
+    ("games", "run_as_admin", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "use_game_mode", "INTEGER NOT NULL DEFAULT 1"),
 ]
 
 _GAME_COLUMNS = (
     "g.id, g.source, g.source_id, g.name, g.install_dir, g.exe_path, g.launch_uri, "
     "g.cover_path, g.custom_cover, g.installed, g.hidden, g.added_at, g.last_launched_at, "
-    "g.removed, g.favorite, g.custom_name, "
+    "g.removed, g.favorite, g.custom_name, g.launch_args, g.custom_args, g.run_as_admin, "
+    "g.use_game_mode, "
     "COALESCE(st.total_seconds, 0) AS total_seconds, "
     "COALESCE(st.session_count, 0) AS session_count, "
     "COALESCE(st.last_played_at, '') AS last_played_at"
@@ -171,6 +176,10 @@ class Database:
             custom_name=row["custom_name"],
             removed=bool(row["removed"]),
             favorite=bool(row["favorite"]),
+            launch_args=row["launch_args"],
+            custom_args=row["custom_args"],
+            run_as_admin=bool(row["run_as_admin"]),
+            use_game_mode=bool(row["use_game_mode"]),
             install_dir=row["install_dir"],
             exe_path=row["exe_path"],
             launch_uri=row["launch_uri"],
@@ -222,18 +231,19 @@ class Database:
                 self.conn.execute(
                     """
                     INSERT INTO games (source, source_id, name, install_dir, exe_path,
-                                       launch_uri, cover_path, installed, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                                       launch_uri, launch_args, cover_path, installed, added_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     ON CONFLICT (source, source_id) DO UPDATE SET
                         name        = excluded.name,
                         install_dir = excluded.install_dir,
                         exe_path    = excluded.exe_path,
                         launch_uri  = excluded.launch_uri,
+                        launch_args = excluded.launch_args,
                         cover_path  = excluded.cover_path,
                         installed   = 1
                     """,
                     (g.source, g.source_id, g.name, g.install_dir, g.exe_path,
-                     g.launch_uri, g.cover_path, now),
+                     g.launch_uri, g.launch_args, g.cover_path, now),
                 )
 
     def sync_manual(self, games: list[Game]) -> None:
@@ -285,6 +295,15 @@ class Database:
             self.conn.execute(
                 "UPDATE games SET removed = 0 WHERE source = ? AND (source_id = ? OR source_id LIKE ?)",
                 (SOURCE_MANUAL, base, base.rstrip(os.sep) + os.sep + "%"),
+            )
+
+    def set_launch_options(self, game_id: int, custom_args: str, run_as_admin: bool,
+                           use_game_mode: bool) -> None:
+        """Oyun başına başlatma ayarları (taramalar bunları ezmez)."""
+        with self.conn:
+            self.conn.execute(
+                "UPDATE games SET custom_args = ?, run_as_admin = ?, use_game_mode = ? WHERE id = ?",
+                (custom_args.strip(), int(run_as_admin), int(use_game_mode), game_id),
             )
 
     def set_favorite(self, game_id: int, favorite: bool) -> None:

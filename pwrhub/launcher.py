@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pwrhub.cmdline import build_args
 from pwrhub.models import Game
 
 
@@ -28,17 +29,24 @@ def _open_uri(uri: str) -> None:
         subprocess.Popen(["xdg-open", uri])
 
 
-def _run_exe(exe: Path) -> subprocess.Popen | None:
+def _run_exe(exe: Path, args: str = "", as_admin: bool = False) -> subprocess.Popen | None:
     """Exe'yi kendi klasöründe çalıştırır (oyunlar dosyalarını oradan arar)."""
     if not exe.is_file():
         raise LaunchError(f"Oyun dosyası bulunamadı:\n{exe}")
+    if as_admin and sys.platform == "win32":
+        # Windows'un yönetici izni penceresi (UAC) gösterilir.
+        try:
+            os.startfile(str(exe), "runas", args, str(exe.parent))  # noqa: S606
+        except OSError as exc:
+            raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
+        return None
     try:
-        return subprocess.Popen([str(exe)], cwd=str(exe.parent))
+        return subprocess.Popen(build_args(str(exe), args), cwd=str(exe.parent))
     except OSError as exc:
         # WinError 740: oyun yönetici izni istiyor. Windows'un kendi izin
         # penceresini (UAC) göstermesi için kabuk üzerinden açıyoruz.
         if sys.platform == "win32" and getattr(exc, "winerror", None) == 740:
-            os.startfile(str(exe), cwd=str(exe.parent))  # noqa: S606
+            os.startfile(str(exe), "open", args, str(exe.parent))  # noqa: S606
             return None
         raise LaunchError(f"Oyun başlatılamadı:\n{exc}") from exc
 
@@ -60,7 +68,7 @@ def launch(game: Game) -> subprocess.Popen | None:
                     f"{game.source_label} başlatıcısı açılamadı:\n{exc}"
                 ) from exc
     if game.exe_path:
-        return _run_exe(Path(game.exe_path))
+        return _run_exe(Path(game.exe_path), game.effective_args, game.run_as_admin)
     raise LaunchError("Bu oyun için başlatma bilgisi yok.")
 
 

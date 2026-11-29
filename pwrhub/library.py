@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 
 from pwrhub.db import Database
-from pwrhub.models import SOURCE_EPIC, SOURCE_STEAM, Game
-from pwrhub.scanners import scan_epic, scan_exe, scan_folder, scan_steam
+from pwrhub.models import SOURCE_EPIC, SOURCE_GOG, SOURCE_STEAM, SOURCE_UBISOFT, Game
+from pwrhub.scanners import scan_epic, scan_exe, scan_folder, scan_gog, scan_steam, scan_ubisoft
 
 log = logging.getLogger(__name__)
 
@@ -25,12 +25,13 @@ def scan_manual(paths: list[tuple[str, str]]) -> list[Game]:
 
 
 def refresh_library(db: Database) -> None:
-    """Steam, Epic ve elle eklenen yolları tarayıp veritabanına yazar.
+    """Steam, Epic, GOG, Ubisoft ve elle eklenen yolları tarayıp veritabanına yazar.
 
     Bir kaynak hata verirse diğerleri yine de taranır ve o kaynağın eski
     kayıtlarına dokunulmaz.
     """
-    for source, scan in ((SOURCE_STEAM, scan_steam), (SOURCE_EPIC, scan_epic)):
+    for source, scan in ((SOURCE_STEAM, scan_steam), (SOURCE_EPIC, scan_epic),
+                         (SOURCE_GOG, scan_gog), (SOURCE_UBISOFT, scan_ubisoft)):
         try:
             db.sync_source(source, scan())
         except Exception:  # tek bir bozuk dosya bütün taramayı durdurmasın

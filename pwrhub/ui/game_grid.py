@@ -35,6 +35,8 @@ FILTER_OPTIONS = [
     ("favorites", "Favoriler"),
     ("steam", "Steam"),
     ("epic", "Epic Games"),
+    ("gog", "GOG"),
+    ("ubisoft", "Ubisoft"),
     ("manual", "Elle eklenen"),
 ]
 
