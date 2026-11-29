@@ -3,6 +3,7 @@
 import os
 import sqlite3
 import sys
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -81,10 +82,10 @@ def test_second_instance_brings_first_to_front(tmp_path, monkeypatch):
     received = []
     server.message.connect(received.append)
     assert single_instance.send_to_running() is True
-    for _ in range(50):
+    deadline = time.monotonic() + 3
+    while not received and time.monotonic() < deadline:   # Windows'ta boru zaman uyumsuz
         app.processEvents()
-        if received:
-            break
+        time.sleep(0.01)
     assert received == ["show"]
     server.close()
     server.deleteLater()

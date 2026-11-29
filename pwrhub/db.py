@@ -140,6 +140,16 @@ class Database:
 
     def __init__(self, path: str | Path):
         self.conn = sqlite3.connect(str(path))
+        try:
+            self._prepare()
+        except Exception:
+            # Bozuk dosyada bağlantıyı açık bırakma: Windows açık dosyanın
+            # taşınmasına izin vermez ve kurtarma başarısız olur.
+            self.conn.close()
+            raise
+
+    def _prepare(self) -> None:
+        """Bağlantı ayarları, tablolar ve sürüm geçişleri."""
         self.conn.row_factory = sqlite3.Row
         # Arayüz, tarama ve izleme ayrı bağlantılardan aynı anda eriştiği için
         # okuma ile yazmanın birbirini bekletmediği WAL kipini kullanıyoruz.

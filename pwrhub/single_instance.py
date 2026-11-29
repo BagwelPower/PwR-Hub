@@ -33,6 +33,8 @@ def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:
     socket.flush()
     socket.waitForBytesWritten(timeout_ms)
     socket.disconnectFromServer()
+    if socket.state() != QLocalSocket.LocalSocketState.UnconnectedState:
+        socket.waitForDisconnected(timeout_ms)
     return True
 
 
@@ -66,15 +68,23 @@ class InstanceServer(QObject):
 
     def _read_all(self) -> None:
         for socket in list(self._sockets):
-            if socket.bytesAvailable():
-                text = bytes(socket.readAll()).decode("utf-8", errors="replace").strip()
-                if text:
-                    self.message.emit(text)
+            self._read(socket)
+
+    def _read(self, socket: QLocalSocket) -> None:
+        if socket.bytesAvailable():
+            text = bytes(socket.readAll()).decode("utf-8", errors="replace").strip()
+            if text:
+                self.message.emit(text)
 
     def _drop_closed(self) -> None:
-        """Kapanan bağlantıları listeden çıkarıp siler."""
+        """Kapanan bağlantıları listeden çıkarıp siler.
+
+        Windows'ta karşı taraf mesajı yazıp hemen kapandığında veri, "okunmaya
+        hazır" bildiriminden önce gelebilir; silmeden önce kalan veri okunur.
+        """
         for socket in list(self._sockets):
             if socket.state() == QLocalSocket.LocalSocketState.UnconnectedState:
+                self._read(socket)
                 self._sockets.remove(socket)
                 socket.readyRead.disconnect(self._read_all)
                 socket.disconnected.disconnect(self._drop_closed)
