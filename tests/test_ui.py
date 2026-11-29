@@ -536,3 +536,13 @@ def test_background_job_reports_errors_and_results():
     assert ok.wait(2000) and bad.wait(2000)
     QApplication.processEvents()
     assert sorted(results, key=str) == [42, None]   # hata olsa da "bitti" bildirilir
+
+
+def test_report_explains_cleaned_measurements(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    sid = add_session(window._db, hades.id, 30)
+    window._db.set_session_score(sid, 57)                         # ölçümleri temizlenmiş oturum
+    dialog = GameDialog(window._db, window._db.get_game(hades.id), sid)
+    assert "zorlanma notu 57 (Zorlandı)" in dialog._report._text.text()
+    assert not dialog._report._copy.isEnabled()
+    dialog.close()

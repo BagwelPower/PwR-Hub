@@ -87,7 +87,9 @@ class ReportPanel(Card):
         self.body.addWidget(self._table)
 
         self._chart = LineChart()
-        self.body.addWidget(self._chart, 1)
+        self.body.addWidget(self._chart, 100)
+        # Grafik gizliyken (rapor yokken) boşluk alta gitsin, yazı üstte kalsın.
+        self.body.addStretch(1)
 
     def show_session(self, db: Database, game: Game, session: Session | None) -> None:
         samples = db.list_samples(session.id) if session else []
@@ -100,13 +102,15 @@ class ReportPanel(Card):
         self._level.setVisible(has_report)
 
         if result is None:
-            self._text.setText(
-                "<span style='color:%s'>%s</span>" % (
-                    style.TEXT_MUTED,
-                    "Bu oturum için performans kaydı yok." if session
-                    else "Bu oyun henüz oynanmadı. İlk oturumdan sonra rapor burada görünecek.",
-                )
-            )
+            if session is None:
+                text = "Bu oyun henüz oynanmadı. İlk oturumdan sonra rapor burada görünecek."
+            elif session.strain_score is not None:
+                label, _level = report.score_level(session.strain_score)
+                text = (f"Bu oturumun zorlanma notu {session.strain_score} ({label}). Ayrıntılı "
+                        "ölçümleri Ayarlar'dan temizlendiği için grafik gösterilemiyor.")
+            else:
+                text = "Bu oturum için performans kaydı yok."
+            self._text.setText(f"<span style='color:{style.TEXT_MUTED}'>{text}</span>")
             return
 
         color = style.STATUS[result.level]
