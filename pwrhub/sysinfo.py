@@ -20,7 +20,8 @@ DISPLAY_KEY = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-
 WINVER_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 
 # Gerçek ekran kartı olmayan sanal sürücüler
-_VIRTUAL_GPU = ("basic display", "basic render", "remote display", "virtual", "parsec", "idd")
+_VIRTUAL_GPU = ("basic display", "basic render", "remote display", "virtual", "parsec", "idd",
+                "hyper-v", "vmware", "svga")
 
 # Bu oranın ve miktarın altında boş yer kalınca uyarı verilir.
 LOW_DISK_RATIO = 0.10

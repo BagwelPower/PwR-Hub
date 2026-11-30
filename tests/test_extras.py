@@ -24,7 +24,7 @@ def test_windows_values_from_registry(monkeypatch):
         sysinfo.CPU_KEY: {"processornamestring": "  AMD Ryzen 7   5800X 8-Core Processor  "},
         sysinfo.DISPLAY_KEY + "\\0000": {"driverdesc": "NVIDIA GeForce RTX 3060",
                                          "hardwareinformation.qwmemorysize": 12 * GB},
-        sysinfo.DISPLAY_KEY + "\\0001": {"driverdesc": "Microsoft Basic Display Adapter"},
+        sysinfo.DISPLAY_KEY + "\\0001": {"driverdesc": "Microsoft Hyper-V Video"},
         sysinfo.DISPLAY_KEY + "\\0002": {"driverdesc": "AMD Radeon(TM) Graphics",
                                          "hardwareinformation.memorysize": (512 * 1024 ** 2).to_bytes(8, "little")},
         sysinfo.WINVER_KEY: {"productname": "Windows 10 Pro", "currentbuild": "22631", "displayversion": "23H2"},
