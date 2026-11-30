@@ -184,3 +184,15 @@ def test_rename_is_retried_and_falls_back_to_swap_after_exit(tmp_path, monkeypat
     # Yeni dosya geçici klasörden açılır; PwR Hub kapanınca kendini yerine koyar.
     assert calls == [[str(new), "--finish-update", str(current), "--after-update", str(selfupdate.os.getpid())]]
     assert current.read_bytes() == b"eski"                               # şimdilik dokunulmadı
+
+
+def test_new_process_does_not_inherit_old_bundle_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", "C:\\Temp\\_MEI123")
+    monkeypatch.setenv("_MEIPASS2", "C:\\Temp\\_MEI123")
+    monkeypatch.setenv("PWRHUB_DATA_DIR", "C:\\veri")
+    calls = []
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(kw["env"]))
+    selfupdate.apply(tmp_path / "PwRHub-Kurulum-9.0.0.exe", selfupdate.INSTALLED)
+    env = calls[0]
+    assert "_PYI_APPLICATION_HOME_DIR" not in env and "_MEIPASS2" not in env
+    assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1" and env["PWRHUB_DATA_DIR"] == "C:\\veri"

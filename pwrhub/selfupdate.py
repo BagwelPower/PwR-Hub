@@ -148,6 +148,21 @@ _DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CR
 _BREAKAWAY = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000) if sys.platform == "win32" else 0
 
 
+def clean_environment() -> dict[str, str]:
+    """Yeni sürece verilecek ortam değişkenleri.
+
+    Paketlenmiş PwR Hub, PyInstaller'ın kendi değişkenleriyle çalışır (açıldığı
+    geçici klasörün yeri vb.). Bunlar yeni sürece geçerse yeni .exe kendi
+    dosyalarını açmak yerine ESKİ sürümün geçici klasörünü kullanır: güncelleme
+    sonrası eski kod çalışır ve eski sürecin başlatıcısı kapanamaz. Bu yüzden
+    temizlenir ve PyInstaller'a "bağımsız yeni bir kopya" olduğu söylenir.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith(("_PYI_", "_MEIPASS"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def _start(args: list[str]) -> None:
     """Programı doğrudan başlatır. (Gizli PowerShell kullanılmaz: virüs
     programları "indirilen dosyayı çalıştıran gizli PowerShell"i engelleyebiliyor.)"""
@@ -161,7 +176,7 @@ def _start(args: list[str]) -> None:
             # Penceresiz uygulamada standart giriş/çıkış yoktur; açıkça boş
             # verilmezse Windows "geçersiz tutamaç" hatası verebilir.
             subprocess.Popen(args, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=clean_environment())
             return
         except OSError as exc:
             last_error = exc
