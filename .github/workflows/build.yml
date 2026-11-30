@@ -223,9 +223,14 @@ jobs:
 
           function Running($path) { Get-Process PwRHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path } }
 
+          # Önceki sınamalardan açık kalan PwR Hub olmasın (1.1.0'ın kurulumu PwR Hub açıksa kurmaz).
+          Get-Process PwRHub -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
+
           # A) Kurulan 1.1.0 açıkken (tepside) yeni kurulum: eskisini kapatıp kurmalı.
-          $p = Start-Process "$old\PwRHub-Kurulum-1.1.0.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"" -PassThru
+          $p = Start-Process "$old\PwRHub-Kurulum-1.1.0.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/LOG=`"$env:RUNNER_TEMP\eski-kurulum.log`"" -PassThru
           $null = $p.Handle; $p.WaitForExit(300000) | Out-Null
+          if (-not (Test-Path "$dir\PwRHub.exe")) { Write-Host "1.1.0 kurulamadı ($($p.ExitCode))"; Get-Content "$env:RUNNER_TEMP\eski-kurulum.log" -Tail 30; exit 1 }
           Start-Process "$dir\PwRHub.exe" | Out-Null
           Start-Sleep -Seconds 10
           if (-not (Running "$dir\PwRHub.exe")) { Write-Host "Eski sürüm açılmadı"; exit 1 }
