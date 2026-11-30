@@ -58,7 +58,8 @@ class OptimizePage(QScrollArea):
         self._gpu = StatTile("Ekran kartı")
         self._vram = StatTile("Ekran kartı belleği")
         self._temp = StatTile("Ekran kartı sıcaklığı")
-        layout.addWidget(tile_row([self._cpu, self._mem, self._disk]))
+        self._cpu_temp = StatTile("İşlemci sıcaklığı")
+        layout.addWidget(tile_row([self._cpu, self._cpu_temp, self._mem, self._disk]))
         layout.addWidget(tile_row([self._gpu, self._vram, self._temp]))
 
         # Bilgisayarın donanımı (sayfa ilk açıldığında okunur)
@@ -222,6 +223,8 @@ class OptimizePage(QScrollArea):
             )
         self._temp.set_value("Ölçülemiyor" if usage.gpu_temp is None
                              else f"{round(usage.gpu_temp)}°C")
+        self._cpu_temp.set_value("Ölçülemiyor" if usage.cpu_temp is None
+                                 else f"{round(usage.cpu_temp)}°C")
 
         game_pids = {p.pid for items in self._matcher.match(procs).values() for p in items}
         self._show_programs(optimizer.top_programs(procs, usage.mem_total, game_pids))

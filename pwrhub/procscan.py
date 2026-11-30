@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import psutil
 
 from pwrhub.gpu import GpuReader
+from pwrhub.thermal import CpuTempReader
 
 
 @dataclass
@@ -157,6 +158,7 @@ class SystemUsage:
     gpu_mem_total: int = 0         # toplam VRAM, bayt
     gpu_mem_by_pid: dict[int, int] = field(default_factory=dict)  # süreç -> VRAM, bayt
     gpu_temp: float | None = None  # ekran kartı sıcaklığı, °C
+    cpu_temp: float | None = None  # işlemci (anakart ısı bölgesi) sıcaklığı, °C — deneysel
 
 
 class SystemReader:
@@ -166,6 +168,7 @@ class SystemReader:
         self._disk_prev: dict[str, float] = {}
         self._disk_time = 0.0
         self._gpu = GpuReader()
+        self._cpu_temp = CpuTempReader()
         psutil.cpu_percent(None, percpu=True)  # ilk çağrı yalnızca başlangıç noktası oluşturur
 
     def read(self) -> SystemUsage:
@@ -188,6 +191,7 @@ class SystemReader:
             gpu_mem_total=(gpu.vram_total or 0) if gpu else 0,
             gpu_mem_by_pid=gpu.vram_by_pid if gpu else {},
             gpu_temp=gpu.temp if gpu else None,
+            cpu_temp=self._cpu_temp.read(),
         )
 
     def _disk_busy(self) -> float:

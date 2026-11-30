@@ -87,6 +87,7 @@ _MIGRATIONS = [
     ("samples", "gpu_mem", "REAL"),
     ("samples", "game_gpu_mem", "REAL NOT NULL DEFAULT 0"),
     ("samples", "gpu_temp", "REAL"),
+    ("samples", "cpu_temp", "REAL"),
     ("games", "removed", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "favorite", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "custom_name", "TEXT NOT NULL DEFAULT ''"),
@@ -123,7 +124,7 @@ _SAMPLE_COLUMNS = (
     "ts", "cpu", "mem", "disk", "game_cpu", "game_mem", "game_disk",
     "top_cpu_name", "top_cpu", "top_mem_name", "top_mem", "top_disk_name", "top_disk",
     "cpu_core", "gpu", "game_gpu", "top_gpu_name", "top_gpu",
-    "gpu_mem", "game_gpu_mem", "gpu_temp",
+    "gpu_mem", "game_gpu_mem", "gpu_temp", "cpu_temp",
 )
 
 

@@ -109,3 +109,52 @@ def test_break_message_and_setting(tmp_path):
     db.set_setting(reminder.KEY, "bozuk")
     assert reminder.interval(db) == 0
     db.close()
+
+
+# ------------------------------------------------------------------ işlemci sıcaklığı
+
+def test_zone_celsius_prefers_precise_counter_and_filters_nonsense():
+    from pwrhub.thermal import zone_celsius
+
+    precise = [("\\\\_TZ.CPUZ", 3431.0), ("\\\\_TZ.TZ01", 3011.0)]      # 70,0 °C ve 27,9 °C
+    assert zone_celsius(precise, [("x", 400.0)]) == 70.0
+    assert zone_celsius([], [("x", 345.0), ("y", 600.0)]) == 71.9         # 600 K anlamsız
+    assert zone_celsius([], [("x", 0.0)]) is None
+
+
+def test_stuck_temperature_is_treated_as_fake():
+    from pwrhub import thermal
+
+    readings = iter([[("z", 3010.0)]] * (thermal.STUCK_READS + 5))
+    reader = thermal.CpuTempReader(source=lambda: (next(readings), []))
+    values = [reader.read() for _ in range(thermal.STUCK_READS + 3)]
+    assert values[0] == 27.9 and values[-1] is None and not reader.available
+
+
+def test_changing_temperature_keeps_reading():
+    from pwrhub import thermal
+
+    counter = iter(range(1000))
+    reader = thermal.CpuTempReader(source=lambda: ([("z", 3300.0 + next(counter) % 7)], []))
+    assert all(reader.read() is not None for _ in range(thermal.STUCK_READS * 2))
+
+
+def test_cpu_temperature_in_report():
+    t0 = datetime(2026, 11, 20, 21, 0)
+    samples = [Sample(t0 + timedelta(seconds=3 * i), 60, 50, 5, cpu_temp=70 + (i > 50) * 27) for i in range(100)]
+    result = report.analyze(samples, "Hades")
+    assert "ctemp" in result.available and result.worst.resource == "ctemp"
+    assert "işlemci 97°C sıcaklığa ulaştı" in result.lines[0]
+    assert any("işlemci 90°C'nin üzerindeydi" in line for line in result.lines)
+    assert any("termal macun" in line for line in result.lines)
+    assert report.format_value("ctemp", 97) == "97°C"
+    text = report.as_text(result, "Hades", t0, "5 dk")
+    assert "İşlemci sıcaklığı: 84°C / 97°C" in text or "İşlemci sıcaklığı:" in text
+    assert "ctemp" not in report.analyze([Sample(t0, 10, 10, 1)], "Hades").available
+
+
+def test_cpu_temperature_is_stored(tmp_path):
+    db = Database(tmp_path / "t.db")
+    db.add_sample(1, Sample(datetime(2026, 11, 20), 10, 20, 5, cpu_temp=66.5))
+    assert db.list_samples(1)[0].cpu_temp == 66.5
+    db.close()

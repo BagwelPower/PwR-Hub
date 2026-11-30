@@ -102,6 +102,7 @@ def build_sample(
         game_gpu_mem=(min(game_vram / system.gpu_mem_total * 100, system.gpu_mem or 0.0)
                       if system.gpu_mem_total else 0.0),
         gpu_temp=system.gpu_temp,
+        cpu_temp=system.cpu_temp,
     )
 
 

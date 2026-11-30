@@ -126,3 +126,4 @@ class Sample:
     gpu_mem: float | None = None   # ekran kartı belleği (VRAM) doluluğu, %
     game_gpu_mem: float = 0.0      # oyunun VRAM payı, toplam VRAM'in yüzdesi
     gpu_temp: float | None = None  # ekran kartı sıcaklığı, °C
+    cpu_temp: float | None = None  # işlemci sıcaklığı, °C (deneysel)

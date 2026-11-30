@@ -31,23 +31,25 @@ from datetime import datetime
 
 from pwrhub.models import Sample
 
-RESOURCES = ("cpu", "core", "mem", "disk", "gpu", "vram", "temp")
+RESOURCES = ("cpu", "core", "mem", "disk", "gpu", "vram", "temp", "ctemp")
 # Her bilgisayarda ölçülemeyebilen kaynaklar.
-OPTIONAL = ("gpu", "vram", "temp")
+OPTIONAL = ("gpu", "vram", "temp", "ctemp")
+# Sıcaklık olan kaynaklar (yüzde değil °C)
+TEMPERATURES = ("temp", "ctemp")
 
 # Bir kaynağın "zorlanmaya" başladığı eşikler (yüzde; sıcaklıkta °C).
 THRESHOLDS = {"cpu": 70.0, "core": 85.0, "mem": 80.0, "disk": 80.0, "gpu": 90.0,
-              "vram": 90.0, "temp": 83.0}
+              "vram": 90.0, "temp": 83.0, "ctemp": 90.0}
 # Zorlanmanın en yükseğe ulaştığı değer.
 LIMITS = {"cpu": 100.0, "core": 100.0, "mem": 100.0, "disk": 100.0, "gpu": 100.0,
-          "vram": 100.0, "temp": 95.0}
+          "vram": 100.0, "temp": 95.0, "ctemp": 100.0}
 # Kaynağın nota en fazla ne kadar katkı yapabileceği.
 STRAIN_CAP = {"cpu": 100.0, "core": 60.0, "mem": 100.0, "disk": 100.0, "gpu": 50.0,
-              "vram": 80.0, "temp": 60.0}
+              "vram": 80.0, "temp": 60.0, "ctemp": 60.0}
 
 # Kaynağın ölçümdeki alan adı.
 _FIELD = {"cpu": "cpu", "core": "cpu_core", "mem": "mem", "disk": "disk",
-          "gpu": "gpu", "vram": "gpu_mem", "temp": "gpu_temp"}
+          "gpu": "gpu", "vram": "gpu_mem", "temp": "gpu_temp", "ctemp": "cpu_temp"}
 
 RESOURCE_NAMES = {
     "cpu": "işlemci",
@@ -57,6 +59,7 @@ RESOURCE_NAMES = {
     "gpu": "ekran kartı",
     "vram": "ekran kartı belleği (VRAM)",
     "temp": "ekran kartı sıcaklığı",
+    "ctemp": "işlemci sıcaklığı",
 }
 # "...nin %48 kadarını" kalıbı için
 _RESOURCE_OF = {"cpu": "işlemcinin", "core": "işlemcinin", "mem": "belleğin", "gpu": "ekran kartının"}
@@ -116,7 +119,7 @@ def measured(sample: Sample, resource: str) -> bool:
 
 def format_value(resource: str, value: float) -> str:
     """Değeri birimiyle yazar: '%95' ya da '87°C'."""
-    return f"{round(value)}°C" if resource == "temp" else f"%{round(value)}"
+    return f"{round(value)}°C" if resource in TEMPERATURES else f"%{round(value)}"
 
 
 def strain(resource: str, value: float) -> float:
@@ -186,9 +189,9 @@ def _find_worst(samples: list[Sample], game_name: str) -> WorstMoment | None:
         return None
 
     sample, resource = best
-    if resource == "temp":
+    if resource in TEMPERATURES:
         # Sıcaklığın tek bir "sorumlu programı" yoktur.
-        return WorstMoment(sample.ts, resource, sample.gpu_temp or 0.0, game_name, 0.0, True, sample.cpu)
+        return WorstMoment(sample.ts, resource, value_of(sample, resource), game_name, 0.0, True, sample.cpu)
     if resource == "vram":
         # VRAM için yalnızca oyunun payı bilinir.
         value = sample.gpu_mem or 0.0
@@ -225,6 +228,9 @@ def _headline(worst: WorstMoment) -> str:
     if worst.resource == "temp":
         return (f"{when} ekran kartı {round(worst.value)}°C sıcaklığa ulaştı. Bu sıcaklıkta "
                 "ekran kartları kendini korumak için yavaşlar ve oyun takılabilir.")
+    if worst.resource == "ctemp":
+        return (f"{when} işlemci {round(worst.value)}°C sıcaklığa ulaştı. Bu sıcaklıkta "
+                "işlemciler kendini korumak için yavaşlar ve oyun takılabilir.")
     if worst.resource == "vram":
         return (f"{when} ekran kartı belleği (VRAM) {_pct(worst.value)} doldu; o sırada {who} "
                 f"VRAM'in {_pct(worst.culprit_amount)} kadarını kullanıyordu.")
@@ -242,6 +248,9 @@ def _advice(worst: WorstMoment) -> str:
     if worst.resource == "temp":
         return ("Kasanın hava akışını ve fanlardaki tozu kontrol et. Oyunda FPS sınırı "
                 "koymak ekran kartını daha serin tutar.")
+    if worst.resource == "ctemp":
+        return ("İşlemci soğutucusundaki tozu ve fanların çalıştığını kontrol et; dizüstüyse sert "
+                "ve düz bir zeminde oyna. Sorun sürerse termal macunun yenilenmesi gerekebilir.")
     if worst.resource == "vram":
         if worst.culprit_is_game:
             return ("Ekran kartı belleğini en çok oyunun kendisi doldurdu. Doku kalitesini "
@@ -308,8 +317,9 @@ def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) 
         for r in RESOURCES:
             if over[r] < 5:
                 continue
-            if r == "temp":
-                lines.append(f"Oturumun {_pct(over[r])} kadarında ekran kartı "
+            if r in TEMPERATURES:
+                part = "ekran kartı" if r == "temp" else "işlemci"
+                lines.append(f"Oturumun {_pct(over[r])} kadarında {part} "
                              f"{round(THRESHOLDS[r])}°C'nin üzerindeydi.")
             elif r == "vram":
                 lines.append(f"Oturumun {_pct(over[r])} kadarında ekran kartı belleği "
@@ -353,7 +363,8 @@ def compare_to_history(score: int, previous: list[int]) -> str | None:
 
 
 TABLE_NAMES = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek", "disk": "Disk",
-               "gpu": "Ekran kartı", "vram": "Ekran kartı belleği", "temp": "Ekran kartı sıcaklığı"}
+               "gpu": "Ekran kartı", "vram": "Ekran kartı belleği", "temp": "Ekran kartı sıcaklığı",
+               "ctemp": "İşlemci sıcaklığı"}
 
 
 def as_text(result: Report, game_name: str, started: datetime, duration: str,

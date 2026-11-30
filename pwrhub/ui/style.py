@@ -18,7 +18,7 @@ ACCENT_2 = "#22c8ff"    # ikinci vurgu (camgöbeği): odak çerçeveleri, seçil
 SERIES = {"cpu": "#3987e5", "mem": "#d95926", "disk": "#199e70", "gpu": "#c98500"}
 SERIES_LABELS = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek",
                  "disk": "Disk", "gpu": "Ekran kartı", "vram": "Ekran kartı belleği (VRAM)",
-                 "temp": "Ekran kartı sıcaklığı"}
+                 "temp": "Ekran kartı sıcaklığı", "ctemp": "İşlemci sıcaklığı"}
 BAR = "#3987e5"          # tek serili çubuk grafikler
 GRID = "#1e2940"         # grafik ızgara çizgileri (geri planda kalmalı)
 
