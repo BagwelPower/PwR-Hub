@@ -132,7 +132,10 @@ jobs:
           if ($app.ExitCode -ne 0) { Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log"; exit 1 }
 
           # Tek tıkla güncelleme: sessiz kurulum bitince PwR Hub kendiliğinden açılmalı.
-          $p = Start-Process $setup -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/PWRHUBUPDATE=1" -PassThru -Wait
+          # -Wait kullanılmaz: o, kurulumun açtığı PwR Hub kapanana kadar da bekler.
+          $p = Start-Process $setup -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/PWRHUBUPDATE=1" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Güncelleme kurulumu bitmedi"; exit 1 }
           Write-Host "Güncelleme kurulumu çıkış kodu: $($p.ExitCode)"
           $opened = $null
           foreach ($i in 1..30) {
