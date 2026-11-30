@@ -6,10 +6,11 @@ Varsayılan olarak kapalıdır; Ayarlar'dan açılır.
 from __future__ import annotations
 
 from pwrhub.db import Database
+from pwrhub.i18n import N_, tr
 
 KEY = "break_reminder_minutes"
-OPTIONS = [(0, "Kapalı"), (60, "Her 1 saatte"), (90, "Her 1,5 saatte"), (120, "Her 2 saatte"),
-           (180, "Her 3 saatte")]
+OPTIONS = [(0, N_("Kapalı")), (60, N_("Her 1 saatte")), (90, N_("Her 1,5 saatte")), (120, N_("Her 2 saatte")),
+           (180, N_("Her 3 saatte"))]
 
 
 def interval(db: Database) -> int:
@@ -40,11 +41,12 @@ def due(elapsed_minutes: float, every: int, last_mark: float) -> float | None:
 def long_duration(minutes: float) -> str:
     """90 -> '1 saat 30 dakika' (bildirimlerde kısaltmasız yazım)."""
     hours, mins = divmod(int(round(minutes)), 60)
-    parts = ([f"{hours} saat"] if hours else []) + ([f"{mins} dakika"] if mins else [])
-    return " ".join(parts) or "1 dakika"
+    parts = (([tr("{hours} saat").format(hours=hours)] if hours else [])
+             + ([tr("{minutes} dakika").format(minutes=mins)] if mins else []))
+    return " ".join(parts) or tr("{minutes} dakika").format(minutes=1)
 
 
 def message(game_name: str, elapsed_minutes: float) -> tuple[str, str]:
-    return ("Mola zamanı",
-            f"{long_duration(elapsed_minutes)} süredir {game_name} oynuyorsun. Kısa bir mola "
-            "gözlerini, bileklerini ve sırtını dinlendirir.")
+    return (tr("Mola zamanı"),
+            tr('{v} süredir {game_name} oynuyorsun. Kısa bir mola gözlerini, bileklerini ve sırtını '
+               'dinlendirir.').format(v=long_duration(elapsed_minutes), game_name=game_name))

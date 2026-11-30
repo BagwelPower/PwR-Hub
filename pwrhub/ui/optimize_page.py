@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from pwrhub import boost, optimizer, sysinfo
 from pwrhub.db import Database
+from pwrhub.i18n import percent, tr
 from pwrhub.matching import GameMatcher
 from pwrhub.procscan import ProcessScanner, SystemReader
 from pwrhub.ui import style
@@ -53,19 +54,19 @@ class OptimizePage(QScrollArea):
         layout.setSpacing(14)
 
         # Şu anki kullanım
-        self._cpu = StatTile("İşlemci")
-        self._mem = StatTile("Bellek")
-        self._disk = StatTile("Disk")
-        self._gpu = StatTile("Ekran kartı")
-        self._vram = StatTile("Ekran kartı belleği")
-        self._temp = StatTile("Ekran kartı sıcaklığı")
-        self._cpu_temp = StatTile("İşlemci sıcaklığı")
+        self._cpu = StatTile(tr("İşlemci"))
+        self._mem = StatTile(tr("Bellek"))
+        self._disk = StatTile(tr("Disk"))
+        self._gpu = StatTile(tr("Ekran kartı"))
+        self._vram = StatTile(tr("Ekran kartı belleği"))
+        self._temp = StatTile(tr("Ekran kartı sıcaklığı"))
+        self._cpu_temp = StatTile(tr("İşlemci sıcaklığı"))
         layout.addWidget(tile_row([self._cpu, self._cpu_temp, self._mem, self._disk]))
         layout.addWidget(tile_row([self._gpu, self._vram, self._temp]))
 
         # Bilgisayarın donanımı (sayfa ilk açıldığında okunur)
-        self._info_card = Card("Bilgisayarın")
-        self._info = QLabel("Okunuyor…")
+        self._info_card = Card(tr("Bilgisayarın"))
+        self._info = QLabel(tr("Okunuyor…"))
         self._info.setObjectName("muted")
         self._info.setTextFormat(Qt.TextFormat.RichText)
         self._info.setWordWrap(True)
@@ -81,10 +82,10 @@ class OptimizePage(QScrollArea):
         self._info_time = 0.0   # son okumanın zamanı (monotonic)
 
         # Arka plan programları
-        programs = Card("Arka planda en çok kaynak kullanan programlar")
+        programs = Card(tr("Arka planda en çok kaynak kullanan programlar"))
         hint = QLabel(
-            "Oynamadan önce kullanmadığın programları kapatmak işlemciyi ve belleği oyuna bırakır. "
-            "Windows'un kendi programları kapatılamaz."
+            tr("Oynamadan önce kullanmadığın programları kapatmak işlemciyi ve belleği oyuna bırakır. "
+            "Windows'un kendi programları kapatılamaz.")
         )
         hint.setObjectName("muted")
         hint.setWordWrap(True)
@@ -97,24 +98,24 @@ class OptimizePage(QScrollArea):
         layout.addWidget(programs)
 
         # Oyun Modu
-        mode = Card("Oyun Modu")
+        mode = Card(tr("Oyun Modu"))
         info = QLabel(
-            "Bir oyun açıldığında kendiliğinden devreye girer, oyun kapanınca yapılan her şeyi "
-            "geri alır. Oyun dosyalarına, oyun ayarlarına ve ekran kartı ayarlarına dokunmaz."
+            tr("Bir oyun açıldığında kendiliğinden devreye girer, oyun kapanınca yapılan her şeyi "
+            "geri alır. Oyun dosyalarına, oyun ayarlarına ve ekran kartı ayarlarına dokunmaz.")
         )
         info.setObjectName("muted")
         info.setWordWrap(True)
         mode.body.addWidget(info)
         self._enabled = self._checkbox(mode, boost.KEY_ENABLED, False,
-                                       "Oyun açılınca Oyun Modu'nu kendiliğinden uygula")
+                                       tr("Oyun açılınca Oyun Modu'nu kendiliğinden uygula"))
         self._options = [
             self._checkbox(mode, boost.KEY_GAME_PRIORITY, True,
-                           "Oyuna işlemci önceliği ver", indent=True),
+                           tr("Oyuna işlemci önceliği ver"), indent=True),
             self._checkbox(mode, boost.KEY_BACKGROUND, True,
-                           "Tarayıcı ve dosya eşitleme programlarının önceliğini düşür "
-                           "(kapatılmazlar)", indent=True),
+                           tr("Tarayıcı ve dosya eşitleme programlarının önceliğini düşür "
+                           "(kapatılmazlar)"), indent=True),
             self._checkbox(mode, boost.KEY_POWER_PLAN, True,
-                           "Windows güç planını \"Yüksek performans\" yap", indent=True),
+                           tr("Windows güç planını \"Yüksek performans\" yap"), indent=True),
         ]
         self._enabled.toggled.connect(self._sync_options)
         self._sync_options(self._enabled.isChecked())
@@ -176,33 +177,36 @@ class OptimizePage(QScrollArea):
     def _show_sysinfo(self, info: sysinfo.SystemInfo) -> None:
         def row(label: str, value: str) -> str:
             value = "<br>".join(html.escape(part) for part in value.split("\n"))
-            return f"<tr><td style='padding-right:18px'>{label}</td><td style='color:{style.TEXT}'>{value}</td></tr>"
+            return ("<tr><td style='padding-right:18px'>{label}</td><td style='color:{TEXT}'>{value}</td></tr>").format(
+                    label=label, TEXT=style.TEXT, value=value)
 
-        cpu = info.cpu or "Bilinmiyor"
+        cpu = info.cpu or tr("Bilinmiyor")
         if info.cores:
-            cpu += f" · {info.cores} çekirdek / {info.threads} iş parçacığı"
+            cpu += tr(' · {cores} çekirdek / {threads} iş parçacığı').format(
+                    cores=info.cores, threads=info.threads)
         gpus = ", ".join(
             g.name + (f" ({sysinfo.format_bytes(g.memory)})" if g.memory else "") for g in info.gpus
-        ) or "Bilinmiyor"
+        ) or tr("Bilinmiyor")
         disks = "\n".join(
-            f"{d.mount}  {sysinfo.format_bytes(d.total)} · %{round(d.free_ratio * 100)} boş" for d in info.disks
-        ) or "Bilinmiyor"
+            tr("{mount}  {size} · %{free} boş").format(mount=d.mount, size=sysinfo.format_bytes(d.total),
+                                                      free=round(d.free_ratio * 100)) for d in info.disks
+        ) or tr("Bilinmiyor")
         self._info.setText(
             "<table>"
-            + row("İşlemci", cpu)
-            + row("Bellek", f"{info.memory_gb} GB" if info.memory_gb else "Bilinmiyor")
-            + row("Ekran kartı", gpus)
-            + row("Sistem", info.os or "Bilinmiyor")
-            + row("Diskler", disks)
+            + row(tr("İşlemci"), cpu)
+            + row(tr("Bellek"), f"{info.memory_gb} GB" if info.memory_gb else tr("Bilinmiyor"))
+            + row(tr("Ekran kartı"), gpus)
+            + row(tr("Sistem"), info.os or tr("Bilinmiyor"))
+            + row(tr("Diskler"), disks)
             + "</table>"
         )
         low = info.low_disks
         if low:
             names = html.escape(", ".join(d.mount for d in low))
             self._disk_warning.setText(
-                f"<span style='color:{style.STATUS['warning']}'>●</span> <b>{names} diskinde yer azaldı.</b> "
-                "Disk dolmaya yaklaşınca Windows ve oyunlar yavaşlayabilir, güncellemeler inemeyebilir. "
-                "Kullanmadığın dosyaları ya da oyunları silmeyi düşün.")
+                tr("<span style='color:{v}'>●</span> <b>{names} diskinde yer azaldı.</b> Disk dolmaya "
+                   'yaklaşınca Windows ve oyunlar yavaşlayabilir, güncellemeler inemeyebilir. Kullanmadığın '
+                   'dosyaları ya da oyunları silmeyi düşün.').format(v=style.STATUS['warning'], names=names))
         self._disk_warning.setVisible(bool(low))
 
     def hideEvent(self, event) -> None:
@@ -214,20 +218,20 @@ class OptimizePage(QScrollArea):
             return
         procs = self._scanner.scan(detailed=True)
         usage = self._system.read()
-        self._cpu.set_value(f"%{round(usage.cpu)}")
-        self._mem.set_value(f"%{round(usage.mem)}")
-        self._disk.set_value(f"%{round(usage.disk)}")
-        self._gpu.set_value("Ölçülemiyor" if usage.gpu is None else f"%{round(usage.gpu)}")
+        self._cpu.set_value(percent(usage.cpu))
+        self._mem.set_value(percent(usage.mem))
+        self._disk.set_value(percent(usage.disk))
+        self._gpu.set_value(tr("Ölçülemiyor") if usage.gpu is None else percent(usage.gpu))
         if usage.gpu_mem is None:
-            self._vram.set_value("Ölçülemiyor")
+            self._vram.set_value(tr("Ölçülemiyor"))
         else:
             self._vram.set_value(
-                f"%{round(usage.gpu_mem)}  ·  {usage.gpu_mem_used / _GB:.1f} / "
+                f"{percent(usage.gpu_mem)}  ·  {usage.gpu_mem_used / _GB:.1f} / "
                 f"{usage.gpu_mem_total / _GB:.0f} GB"
             )
-        self._temp.set_value("Ölçülemiyor" if usage.gpu_temp is None
+        self._temp.set_value(tr("Ölçülemiyor") if usage.gpu_temp is None
                              else f"{round(usage.gpu_temp)}°C")
-        self._cpu_temp.set_value("Ölçülemiyor" if usage.cpu_temp is None
+        self._cpu_temp.set_value(tr("Ölçülemiyor") if usage.cpu_temp is None
                                  else f"{round(usage.cpu_temp)}°C")
 
         game_pids = {p.pid for items in self._matcher.match(procs).values() for p in items}
@@ -244,34 +248,34 @@ class OptimizePage(QScrollArea):
                 widget.setParent(None)
                 widget.deleteLater()
 
-        for column, title in enumerate(("Program", "İşlemci", "Bellek", "")):
+        for column, title in enumerate((tr("Program"), tr("İşlemci"), tr("Bellek"), "")):
             label = QLabel(title)
             label.setObjectName("tableHead")
             self._grid.addWidget(label, 0, column)
         if not programs:
-            waiting = QLabel("Ölçülüyor…")
+            waiting = QLabel(tr("Ölçülüyor…"))
             waiting.setObjectName("muted")
             self._grid.addWidget(waiting, 1, 0)
             return
         for row, program in enumerate(programs, start=1):
             self._grid.addWidget(QLabel(program.title), row, 0)
-            self._grid.addWidget(QLabel(f"%{round(program.cpu)}"), row, 1)
+            self._grid.addWidget(QLabel(percent(program.cpu)), row, 1)
             self._grid.addWidget(
-                QLabel(f"{_format_bytes(program.mem_bytes)}  (%{round(program.mem)})"), row, 2)
+                QLabel(f"{_format_bytes(program.mem_bytes)}  ({percent(program.mem)})"), row, 2)
             if program.closable:
-                button = QPushButton("Kapat")
+                button = QPushButton(tr("Kapat"))
                 button.clicked.connect(lambda _checked, p=program: self._close(p))
                 self._grid.addWidget(button, row, 3)
             else:
-                system = QLabel("Sistem programı")
+                system = QLabel(tr("Sistem programı"))
                 system.setObjectName("muted")
                 self._grid.addWidget(system, row, 3)
 
     def _close(self, program: optimizer.ProgramUsage) -> None:
         answer = QMessageBox.question(
-            self, "Program kapatılsın mı?",
-            f"{program.title} kapatılacak.\n\n"
-            "Bu programda kaydetmediğin bir çalışma varsa kaybolur. Devam edilsin mi?",
+            self, tr("Program kapatılsın mı?"),
+            tr('{title} kapatılacak.\n\nBu programda kaydetmediğin bir çalışma varsa kaybolur. Devam edilsin '
+               'mi?').format(title=program.title),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -280,8 +284,8 @@ class OptimizePage(QScrollArea):
         _closed, failed = optimizer.close_program(program)
         if failed:
             QMessageBox.information(
-                self, "Tamamen kapatılamadı",
-                f"{program.title} programının bazı parçaları kapatılamadı. "
-                "Programı kendi penceresinden kapatmayı deneyebilirsin.",
+                self, tr("Tamamen kapatılamadı"),
+                tr('{title} programının bazı parçaları kapatılamadı. Programı kendi penceresinden kapatmayı '
+                   'deneyebilirsin.').format(title=program.title),
             )
         self.refresh()

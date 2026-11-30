@@ -26,6 +26,8 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
+from pwrhub.i18n import tr
+
 log = logging.getLogger(__name__)
 
 SESSION_NAME = "PwRHubFps"
@@ -111,6 +113,7 @@ def parse_lines(lines, collector: FrameCollector) -> None:
             if "ProcessID" in row:
                 pid_col = row.index("ProcessID")
                 frame_col = next((row.index(c) for c in _FRAME_COLUMNS if c in row), None)
+                log.info("PresentMon sütunları: %s", ",".join(row))
                 if frame_col is None:
                     log.warning("PresentMon çıktısında kare süresi sütunu yok: %s", row)
                     return
@@ -176,7 +179,7 @@ def request_permission() -> None:
     izni sorar; değişiklik oturum kapatıp açınca geçerli olur."""
     sid = current_user_sid()
     if not sid:
-        raise OSError("Kullanıcı kimliği okunamadı.")
+        raise OSError(tr("Kullanıcı kimliği okunamadı."))
     command = (f"Add-LocalGroupMember -SID '{PERF_LOG_USERS_SID}' -Member '{sid}' "
                "-ErrorAction SilentlyContinue")
     try:

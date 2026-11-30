@@ -22,6 +22,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPolygonF
 from PySide6.QtWidgets import QListView, QStyle, QStyledItemDelegate
 
+from pwrhub.i18n import N_, tr
 from pwrhub.models import Game
 from pwrhub.stats import format_duration
 from pwrhub.ui import style
@@ -31,15 +32,15 @@ GAME_ROLE = Qt.ItemDataRole.UserRole + 1
 
 # Kütüphane filtreleri: (anahtar, arayüzde görünen ad)
 FILTER_OPTIONS = [
-    ("all", "Tümü"),
-    ("favorites", "Favoriler"),
+    ("all", N_("Tümü")),
+    ("favorites", N_("Favoriler")),
     ("steam", "Steam"),
     ("epic", "Epic Games"),
     ("gog", "GOG"),
     ("ubisoft", "Ubisoft"),
     ("ea", "EA app"),
     ("battlenet", "Battle.net"),
-    ("manual", "Elle eklenen"),
+    ("manual", N_("Elle eklenen")),
 ]
 
 
@@ -54,12 +55,12 @@ RUNNING_ROLE = Qt.ItemDataRole.UserRole + 2   # oyun şu an açık mı
 
 # Sıralama seçenekleri: (anahtar, arayüzde görünen ad)
 SORT_OPTIONS = [
-    ("name_asc", "Ada göre (A-Z)"),
-    ("name_desc", "Ada göre (Z-A)"),
-    ("recent", "Son oynanan"),
-    ("most_played", "En çok oynanan"),
-    ("added", "Son eklenen"),
-    ("source", "Kaynağa göre"),
+    ("name_asc", N_("Ada göre (A-Z)")),
+    ("name_desc", N_("Ada göre (Z-A)")),
+    ("recent", N_("Son oynanan")),
+    ("most_played", N_("En çok oynanan")),
+    ("added", N_("Son eklenen")),
+    ("source", N_("Kaynağa göre")),
 ]
 
 
@@ -254,7 +255,7 @@ class GameCardDelegate(QStyledItemDelegate):
         sub_rect = QRect(text_left, name_rect.bottom() + 1, text_width, 18)
         if index.data(RUNNING_ROLE):
             painter.setPen(QColor(style.STATUS["good"]))
-            label = "● Oynanıyor"
+            label = tr("● Oynanıyor")
         else:
             painter.setPen(QColor(style.TEXT_MUTED))
             label = game.source_label

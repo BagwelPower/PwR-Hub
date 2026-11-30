@@ -5,31 +5,35 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
+from pwrhub.i18n import N_, tr
 from pwrhub.models import Session
 
-_DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
-_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+_DAYS = [N_("Pzt"), N_("Sal"), N_("Çar"), N_("Per"), N_("Cum"), N_("Cmt"), N_("Paz")]
+_MONTHS = [N_("Oca"), N_("Şub"), N_("Mar"), N_("Nis"), N_("May"), N_("Haz"),
+           N_("Tem"), N_("Ağu"), N_("Eyl"), N_("Eki"), N_("Kas"), N_("Ara")]
 
 
 def format_duration(seconds: float) -> str:
     """Saniyeyi okunur süreye çevirir: 8100 -> '2 sa 15 dk'."""
     minutes = int(seconds // 60)
     if minutes < 1:
-        return "1 dk'dan az" if seconds > 0 else "0 dk"
+        return tr("1 dk'dan az") if seconds > 0 else tr("{minutes} dk").format(minutes=0)
     hours, minutes = divmod(minutes, 60)
     if hours == 0:
-        return f"{minutes} dk"
-    return f"{hours} sa {minutes} dk" if minutes else f"{hours} sa"
+        return tr("{minutes} dk").format(minutes=minutes)
+    if minutes:
+        return tr("{hours} sa {minutes} dk").format(hours=hours, minutes=minutes)
+    return tr("{hours} sa").format(hours=hours)
 
 
 def format_date(moment: datetime, today: date | None = None) -> str:
     """'Bugün 21:40', 'Dün 18:05' ya da '3 Kas 2026' biçiminde tarih."""
     today = today or date.today()
     if moment.date() == today:
-        return f"Bugün {moment:%H:%M}"
+        return tr('Bugün {moment:%H:%M}').format(moment=moment)
     if moment.date() == today - timedelta(days=1):
-        return f"Dün {moment:%H:%M}"
-    text = f"{moment.day} {_MONTHS[moment.month - 1]}"
+        return tr('Dün {moment:%H:%M}').format(moment=moment)
+    text = f"{moment.day} {tr(_MONTHS[moment.month - 1])}"
     return text if moment.year == today.year else f"{text} {moment.year}"
 
 
@@ -65,8 +69,8 @@ def daily_bars(sessions: list[Session], days: int = 14, today: date | None = Non
     bars = []
     for offset in range(days - 1, -1, -1):
         day = today - timedelta(days=offset)
-        long_name = f"{day.day} {_MONTHS[day.month - 1]} {_DAYS[day.weekday()]}"
-        label = str(day.day) if day_numbers else _DAYS[day.weekday()]
+        long_name = f"{day.day} {tr(_MONTHS[day.month - 1])} {tr(_DAYS[day.weekday()])}"
+        label = str(day.day) if day_numbers else tr(_DAYS[day.weekday()])
         bars.append(Bar(label, long_name, per_day.get(day, 0.0)))
     return bars
 
@@ -81,8 +85,8 @@ def weekly_bars(sessions: list[Session], weeks: int = 8, today: date | None = No
         monday = this_monday - timedelta(weeks=offset)
         sunday = monday + timedelta(days=6)
         total = sum(per_day.get(monday + timedelta(days=i), 0.0) for i in range(7))
-        label = f"{monday.day} {_MONTHS[monday.month - 1]}"
-        detail = f"{label} - {sunday.day} {_MONTHS[sunday.month - 1]}"
+        label = f"{monday.day} {tr(_MONTHS[monday.month - 1])}"
+        detail = f"{label} - {sunday.day} {tr(_MONTHS[sunday.month - 1])}"
         bars.append(Bar(label, detail, total))
     return bars
 

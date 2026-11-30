@@ -5,10 +5,25 @@ from __future__ import annotations
 import logging
 
 from pwrhub.db import Database
-from pwrhub.models import (SOURCE_BATTLENET, SOURCE_EA, SOURCE_EPIC, SOURCE_GOG, SOURCE_STEAM,
-                           SOURCE_UBISOFT, Game)
-from pwrhub.scanners import (scan_battlenet, scan_ea, scan_epic, scan_exe, scan_folder, scan_gog,
-                             scan_steam, scan_ubisoft)
+from pwrhub.models import (
+    SOURCE_BATTLENET,
+    SOURCE_EA,
+    SOURCE_EPIC,
+    SOURCE_GOG,
+    SOURCE_STEAM,
+    SOURCE_UBISOFT,
+    Game,
+)
+from pwrhub.scanners import (
+    scan_battlenet,
+    scan_ea,
+    scan_epic,
+    scan_exe,
+    scan_folder,
+    scan_gog,
+    scan_steam,
+    scan_ubisoft,
+)
 
 log = logging.getLogger(__name__)
 

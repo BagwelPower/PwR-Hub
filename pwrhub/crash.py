@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 
+from pwrhub.i18n import tr
+
 log = logging.getLogger("pwrhub")
 
 # Aynı hata art arda oluşursa kullanıcı pencere yağmuruna tutulmasın.
@@ -37,13 +39,13 @@ def _notify(text: str) -> None:
 
         box = QMessageBox()
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("PwR Hub: beklenmeyen hata")
-        box.setText("Beklenmeyen bir hata oluştu. PwR Hub çalışmaya devam ediyor.")
+        box.setWindowTitle(tr("PwR Hub: beklenmeyen hata"))
+        box.setText(tr("Beklenmeyen bir hata oluştu. PwR Hub çalışmaya devam ediyor."))
         box.setInformativeText(
-            "Ayrıntılar günlük dosyasına (pwrhub.log) yazıldı. Sorun tekrarlanırsa bu dosyayı "
-            "GitHub sayfasındaki Issues bölümüne ekleyebilirsin.\n\n" + text)
-        open_btn = box.addButton("Günlük klasörünü aç", QMessageBox.ButtonRole.ActionRole)
-        box.addButton("Tamam", QMessageBox.ButtonRole.AcceptRole)
+            tr("Ayrıntılar günlük dosyasına (pwrhub.log) yazıldı. Sorun tekrarlanırsa bu dosyayı "
+            "GitHub sayfasındaki Issues bölümüne ekleyebilirsin.\n\n") + text)
+        open_btn = box.addButton(tr("Günlük klasörünü aç"), QMessageBox.ButtonRole.ActionRole)
+        box.addButton(tr("Tamam"), QMessageBox.ButtonRole.AcceptRole)
         box.exec()
         if box.clickedButton() is open_btn:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(config.data_dir())))

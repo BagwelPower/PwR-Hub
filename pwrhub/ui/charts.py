@@ -15,6 +15,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
+from pwrhub.i18n import N_, percent, tr
 from pwrhub.stats import Bar, format_duration
 from pwrhub.ui import style
 
@@ -40,7 +41,9 @@ def _axis_step(maximum: float) -> int:
 def _axis_label(seconds: int) -> str:
     if seconds == 0:
         return "0"
-    return f"{seconds // 3600} sa" if seconds % 3600 == 0 else f"{seconds // 60} dk"
+    if seconds % 3600 == 0:
+        return tr("{hours} sa").format(hours=seconds // 3600)
+    return tr("{minutes} dk").format(minutes=seconds // 60)
 
 
 def _bar_path(rect: QRectF, radius: float, right: bool = False) -> QPainterPath:
@@ -93,7 +96,7 @@ class BarChart(QWidget):
             painter.setPen(QColor(style.TEXT_MUTED))
             painter.setFont(_font(self, 13))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             "Bu dönemde oynama kaydı yok")
+                             tr("Bu dönemde oynama kaydı yok"))
             return
 
         step = _axis_step(maximum)
@@ -179,7 +182,7 @@ class HBarList(QWidget):
         if not self._rows:
             painter.setPen(QColor(style.TEXT_MUTED))
             painter.setFont(_font(self, 13))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Henüz oynama kaydı yok")
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, tr("Henüz oynama kaydı yok"))
             return
 
         name_w = min(220, int(self.width() * 0.34))
@@ -280,7 +283,7 @@ class LineChart(QWidget):
         return plot.bottom() - min(max(value, 0), self._max) / self._max * plot.height()
 
     def _label(self, value: float) -> str:
-        return f"%{round(value)}" if self._unit == "%" else f"{round(value)}{self._unit}"
+        return percent(value) if self._unit == "%" else f"{round(value)}{self._unit}"
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -312,7 +315,7 @@ class LineChart(QWidget):
         if len(self._times) < 2:
             painter.setPen(QColor(style.TEXT_MUTED))
             painter.setFont(_font(self, 13))
-            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Grafik için yeterli ölçüm yok")
+            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, tr("Grafik için yeterli ölçüm yok"))
             return
 
         # Zaman ekseni: başlangıç, orta, bitiş
@@ -432,7 +435,7 @@ class ScoreChart(QWidget):
         if not self._points:
             painter.setPen(QColor(style.TEXT_MUTED))
             painter.setFont(_font(self, 13))
-            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Performans kaydı olan oturum yok")
+            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, tr("Performans kaydı olan oturum yok"))
             return
 
         # İlk ve son oturumun tarihi
@@ -472,16 +475,18 @@ class ScoreChart(QWidget):
         when, score = self._points[index]
         label, _level = report.score_level(score)
         QToolTip.showText(event.globalPosition().toPoint(),
-                          f"{format_short(when)} {when:%H:%M}\nZorlanma notu {score} · {label}", self)
+                          tr('{v} {when:%H:%M}\nZorlanma notu {score} · {label}').format(
+                                  v=format_short(when), when=when, score=score, label=label), self)
 
     def leaveEvent(self, _event) -> None:
         self._hover = -1
         self.update()
 
 
-_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+_MONTHS = [N_("Oca"), N_("Şub"), N_("Mar"), N_("Nis"), N_("May"), N_("Haz"),
+           N_("Tem"), N_("Ağu"), N_("Eyl"), N_("Eki"), N_("Kas"), N_("Ara")]
 
 
 def format_short(moment: datetime) -> str:
     """'3 Kas' biçiminde kısa tarih."""
-    return f"{moment.day} {_MONTHS[moment.month - 1]}"
+    return f"{moment.day} {tr(_MONTHS[moment.month - 1])}"

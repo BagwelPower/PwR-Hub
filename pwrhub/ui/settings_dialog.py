@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import __version__, autostart, config, fps, reminder, updater
+from pwrhub import __version__, autostart, config, fps, i18n, reminder, updater
 from pwrhub.db import Database
 from pwrhub.export import write_sessions_csv
+from pwrhub.i18n import N_, tr
 from pwrhub.ui.library_dialogs import ManualPathsDialog, RemovedGamesDialog
 from pwrhub.ui.widgets import Card
 
@@ -30,7 +31,8 @@ from pwrhub.ui.widgets import Card
 KEY_CLOSE_TO_TRAY = "close_to_tray"
 KEY_SHOW_REPORT = "show_report"
 
-CLEANUP_OPTIONS = [(30, "30 günden eski"), (90, "90 günden eski"), (180, "6 aydan eski"), (365, "1 yıldan eski")]
+CLEANUP_OPTIONS = [(30, N_("30 günden eski")), (90, N_("90 günden eski")),
+                   (180, N_("6 aydan eski")), (365, N_("1 yıldan eski"))]
 _MB = 1024 * 1024
 
 
@@ -54,7 +56,7 @@ class SettingsDialog(QDialog):
     def __init__(self, db: Database, parent=None):
         super().__init__(parent)
         self._db = db
-        self.setWindowTitle("Ayarlar")
+        self.setWindowTitle(tr("Ayarlar"))
         self.resize(640, 780)
 
         outer = QVBoxLayout(self)
@@ -70,51 +72,65 @@ class SettingsDialog(QDialog):
         outer.addWidget(scroll, 1)
 
         # ---------------------------------------------------------------- genel
-        general = Card("Genel")
-        self.autostart = QCheckBox("Windows açılınca PwR Hub'ı başlat")
+        general = Card(tr("Genel"))
+        self.autostart = QCheckBox(tr("Windows açılınca PwR Hub'ı başlat"))
         self.autostart.setChecked(autostart.is_enabled())
         self.autostart.setEnabled(autostart.SUPPORTED)
         self.autostart.toggled.connect(self._set_autostart)
         general.body.addWidget(self.autostart)
 
         self.tray = self._flag(general, KEY_CLOSE_TO_TRAY, True,
-                               "Pencere kapatılınca arka planda çalışmaya devam et")
-        general.body.addWidget(_note("Kapalıysa pencereyi kapatınca PwR Hub tamamen kapanır "
-                                     "ve oyun oturumları kaydedilmez."))
+                               tr("Pencere kapatılınca arka planda çalışmaya devam et"))
+        general.body.addWidget(_note(tr("Kapalıysa pencereyi kapatınca PwR Hub tamamen kapanır "
+                                     "ve oyun oturumları kaydedilmez.")))
         self.report = self._flag(general, KEY_SHOW_REPORT, True,
-                                 "Oyun bitince performans raporunu göster")
+                                 tr("Oyun bitince performans raporunu göster"))
 
-        self.updates = QCheckBox("Yeni sürüm çıkınca haber ver")
+        self.updates = QCheckBox(tr("Yeni sürüm çıkınca haber ver"))
         self.updates.setChecked(updater.consent(db) == "1")
         self.updates.toggled.connect(lambda on: db.set_setting(updater.KEY_ENABLED, "1" if on else "0"))
         general.body.addWidget(self.updates)
-        general.body.addWidget(_note("Açıksa günde en fazla bir kez GitHub'a yalnızca \"en son "
-                                     "sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez."))
+        general.body.addWidget(_note(tr("Açıksa günde en fazla bir kez GitHub'a yalnızca \"en son "
+                                     "sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.")))
 
         row = QHBoxLayout()
-        row.addWidget(QLabel("Mola hatırlatıcısı"))
+        row.addWidget(QLabel(tr("Mola hatırlatıcısı")))
         self.breaks = QComboBox()
         for minutes, label in reminder.OPTIONS:
-            self.breaks.addItem(label, minutes)
+            self.breaks.addItem(tr(label), minutes)
         self.breaks.setCurrentIndex(max(self.breaks.findData(reminder.interval(db)), 0))
         self.breaks.currentIndexChanged.connect(
             lambda _i: db.set_setting(reminder.KEY, str(self.breaks.currentData())))
         row.addWidget(self.breaks)
         row.addStretch(1)
         general.body.addLayout(row)
-        general.body.addWidget(_note("Uzun oturumlarda seçtiğin aralıkla bildirim gösterir."))
+        general.body.addWidget(_note(tr("Uzun oturumlarda seçtiğin aralıkla bildirim gösterir.")))
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("Dil / Language")))
+        self.language = QComboBox()
+        self.language.addItem(tr("Windows diliyle aynı"), i18n.AUTO)
+        for code, name in i18n.LANGUAGES:
+            self.language.addItem(name, code)
+        self.language.setCurrentIndex(max(self.language.findData(i18n.saved_setting(config.data_dir())), 0))
+        self.language.currentIndexChanged.connect(self._set_language)
+        row.addWidget(self.language)
+        row.addStretch(1)
+        general.body.addLayout(row)
+        self.language_note = _note(tr("Dil, PwR Hub yeniden açılınca değişir."))
+        self.language_note.setVisible(False)
+        general.body.addWidget(self.language_note)
         layout.addWidget(general)
 
         # ---------------------------------------------------------------- FPS
-        frames = Card("FPS ölçümü")
+        frames = Card(tr("FPS ölçümü"))
         self.fps = self._flag(frames, fps.KEY_ENABLED, True,
-                              "Oyun açıkken FPS ve kare sürelerini ölç")
+                              tr("Oyun açıkken FPS ve kare sürelerini ölç"))
         frames.body.addWidget(_note(
-            "Ölçüm Intel'in açık kaynaklı PresentMon aracıyla, Windows'un kendi kayıtlarından "
-            "yapılır; oyuna hiçbir şey eklenmez ve hile korumalarıyla sorun çıkarmaz."))
+            tr("Ölçüm Intel'in açık kaynaklı PresentMon aracıyla, Windows'un kendi kayıtlarından "
+            "yapılır; oyuna hiçbir şey eklenmez ve hile korumalarıyla sorun çıkarmaz.")))
         self.fps_status = _note("")
         frames.body.addWidget(self.fps_status)
-        self.fps_permission = QPushButton("İzin ver…")
+        self.fps_permission = QPushButton(tr("İzin ver…"))
         self.fps_permission.clicked.connect(self._grant_fps_permission)
         row = QHBoxLayout()
         row.addWidget(self.fps_permission)
@@ -124,11 +140,11 @@ class SettingsDialog(QDialog):
         self._refresh_fps()
 
         # ------------------------------------------------------------- kütüphane
-        library = Card("Kütüphane")
+        library = Card(tr("Kütüphane"))
         row = QHBoxLayout()
-        removed = QPushButton("Kaldırılan oyunlar…")
+        removed = QPushButton(tr("Kaldırılan oyunlar…"))
         removed.clicked.connect(self._open_removed)
-        folders = QPushButton("Eklenen klasörler…")
+        folders = QPushButton(tr("Eklenen klasörler…"))
         folders.clicked.connect(self._open_folders)
         row.addWidget(removed)
         row.addWidget(folders)
@@ -137,12 +153,12 @@ class SettingsDialog(QDialog):
         layout.addWidget(library)
 
         # ---------------------------------------------------------------- veriler
-        data = Card("Veriler")
+        data = Card(tr("Veriler"))
         self.usage = _note("")
         data.body.addWidget(self.usage)
-        export = QPushButton("Oynama geçmişini dışa aktar (CSV)…")
+        export = QPushButton(tr("Oynama geçmişini dışa aktar (CSV)…"))
         export.clicked.connect(self._export)
-        open_dir = QPushButton("Veri klasörünü aç")
+        open_dir = QPushButton(tr("Veri klasörünü aç"))
         open_dir.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(config.data_dir()))))
         row = QHBoxLayout()
         row.addWidget(export)
@@ -150,15 +166,15 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         data.body.addLayout(row)
 
-        data.body.addWidget(_note("Eski oturumların ayrıntılı performans ölçümlerini silerek yer "
+        data.body.addWidget(_note(tr("Eski oturumların ayrıntılı performans ölçümlerini silerek yer "
                                   "açabilirsin. Oynama süreleri ve zorlanma notları korunur; "
-                                  "yalnızca o oturumların grafikleri gider."))
+                                  "yalnızca o oturumların grafikleri gider.")))
         row = QHBoxLayout()
         self.cleanup_age = QComboBox()
         for days, label in CLEANUP_OPTIONS:
-            self.cleanup_age.addItem(label, days)
+            self.cleanup_age.addItem(tr(label), days)
         self.cleanup_age.setCurrentIndex(1)
-        cleanup = QPushButton("Ölçümleri temizle")
+        cleanup = QPushButton(tr("Ölçümleri temizle"))
         cleanup.clicked.connect(self._cleanup)
         row.addWidget(self.cleanup_age)
         row.addWidget(cleanup)
@@ -167,9 +183,10 @@ class SettingsDialog(QDialog):
         layout.addWidget(data)
 
         # ---------------------------------------------------------------- hakkında
-        about = Card("Hakkında")
-        about.body.addWidget(QLabel(f"PwR Hub {__version__}  ·  MIT lisansı  ·  açık kaynak"))
-        page = QPushButton("GitHub sayfasını aç")
+        about = Card(tr("Hakkında"))
+        about.body.addWidget(QLabel(tr('PwR Hub {version__}  ·  MIT lisansı  ·  açık kaynak').format(
+                version__=__version__)))
+        page = QPushButton(tr("GitHub sayfasını aç"))
         page.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE.rsplit("/releases", 1)[0])))
         row = QHBoxLayout()
         row.addWidget(page)
@@ -178,7 +195,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(about)
         layout.addStretch(1)
 
-        close = QPushButton("Kapat")
+        close = QPushButton(tr("Kapat"))
         close.setObjectName("primary")
         close.clicked.connect(self.accept)
         bottom = QHBoxLayout()
@@ -199,18 +216,27 @@ class SettingsDialog(QDialog):
 
     def _refresh_usage(self) -> None:
         sessions = len(self._db.list_sessions())
-        self.usage.setText(f"Kayıtlı {sessions} oturum  ·  veritabanı {format_size(self._db.size_bytes())}")
+        self.usage.setText(tr('Kayıtlı {sessions} oturum  ·  veritabanı {v}').format(
+                sessions=sessions, v=format_size(self._db.size_bytes())))
+
+    def _set_language(self, _index: int) -> None:
+        try:
+            i18n.save_setting(config.data_dir(), self.language.currentData())
+        except OSError as exc:
+            QMessageBox.warning(self, tr("Ayar değiştirilemedi"), str(exc))
+            return
+        self.language_note.setVisible(True)
 
     def _refresh_fps(self) -> None:
         if fps.bundled_exe() is None:
-            text, need = "Bu sürümde FPS ölçüm aracı bulunmuyor.", False
+            text, need = tr("Bu sürümde FPS ölçüm aracı bulunmuyor."), False
         elif fps.has_permission():
-            text, need = "Hazır: oyun açıldığında FPS kendiliğinden ölçülür.", False
+            text, need = tr("Hazır: oyun açıldığında FPS kendiliğinden ölçülür."), False
         else:
-            text = ("Windows, kare bilgilerini yalnızca izin verilen hesaplara gösterir. "
+            text = (tr("Windows, kare bilgilerini yalnızca izin verilen hesaplara gösterir. "
                     "\"İzin ver\" ile hesabını bir kez \"Performans Günlüğü Kullanıcıları\" "
                     "grubuna ekleyebilirsin (yönetici onayı istenir). Değişiklik, Windows "
-                    "oturumunu kapatıp açınca geçerli olur.")
+                    "oturumunu kapatıp açınca geçerli olur."))
             need = True
         self.fps_status.setText(text)
         self.fps_permission.setVisible(need)
@@ -221,16 +247,17 @@ class SettingsDialog(QDialog):
         except fps.PermissionCancelled:
             return
         except OSError as exc:
-            QMessageBox.warning(self, "İzin verilemedi", f"Hesap gruba eklenemedi:\n{exc}")
+            QMessageBox.warning(self, tr("İzin verilemedi"), tr("Hesap gruba eklenemedi:\n{exc}").format(
+                    exc=exc))
             return
         QMessageBox.information(
-            self, "Neredeyse hazır",
-            "Onay verdiysen hesabın gruba eklendi. FPS ölçümünün başlaması için Windows "
-            "oturumunu kapatıp yeniden aç (ya da bilgisayarı yeniden başlat).")
+            self, tr("Neredeyse hazır"),
+            tr("Onay verdiysen hesabın gruba eklendi. FPS ölçümünün başlaması için Windows "
+            "oturumunu kapatıp yeniden aç (ya da bilgisayarı yeniden başlat)."))
 
     def _set_autostart(self, enabled: bool) -> None:
         if not autostart.set_enabled(enabled):
-            QMessageBox.warning(self, "Ayar değiştirilemedi", "Windows başlangıç ayarı kaydedilemedi.")
+            QMessageBox.warning(self, tr("Ayar değiştirilemedi"), tr("Windows başlangıç ayarı kaydedilemedi."))
 
     def _open_removed(self) -> None:
         dialog = RemovedGamesDialog(self._db, self)
@@ -246,28 +273,30 @@ class SettingsDialog(QDialog):
 
     def _export(self) -> None:
         default = str(config.data_dir().parent / f"PwRHub-oynama-gecmisi-{datetime.now():%Y-%m-%d}.csv")
-        path, _ = QFileDialog.getSaveFileName(self, "Oynama geçmişini kaydet", default, "CSV dosyası (*.csv)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Oynama geçmişini kaydet"), default, tr("CSV dosyası (*.csv)"))
         if not path:
             return
         try:
             count = write_sessions_csv(self._db, path)
         except OSError as exc:
-            QMessageBox.warning(self, "Dışa aktarılamadı", str(exc))
+            QMessageBox.warning(self, tr("Dışa aktarılamadı"), str(exc))
             return
-        QMessageBox.information(self, "Dışa aktarıldı", f"{count} oturum kaydedildi:\n{path}")
+        QMessageBox.information(self, tr("Dışa aktarıldı"), tr('{count} oturum kaydedildi:\n{path}').format(
+                count=count, path=path))
 
     def _cleanup(self) -> None:
         days = self.cleanup_age.currentData()
         cutoff = datetime.now() - timedelta(days=days)
         sessions, samples = self._db.count_samples_before(cutoff)
         if samples == 0:
-            QMessageBox.information(self, "Temizlenecek kayıt yok",
-                                    f"{self.cleanup_age.currentText()} performans ölçümü bulunmuyor.")
+            QMessageBox.information(self, tr("Temizlenecek kayıt yok"),
+                                    tr('{v} performans ölçümü bulunmuyor.').format(
+                                            v=self.cleanup_age.currentText()))
             return
         answer = QMessageBox.question(
-            self, "Ölçümler silinsin mi?",
-            f"{sessions} oturumun ayrıntılı performans ölçümleri silinecek. Oynama süreleri ve "
-            "zorlanma notları korunur. Bu işlem geri alınamaz.",
+            self, tr("Ölçümler silinsin mi?"),
+            tr('{sessions} oturumun ayrıntılı performans ölçümleri silinecek. Oynama süreleri ve zorlanma '
+               'notları korunur. Bu işlem geri alınamaz.').format(sessions=sessions),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -277,4 +306,4 @@ class SettingsDialog(QDialog):
         self._db.delete_samples_before(cutoff)
         freed = max(before - self._db.size_bytes(), 0)
         self._refresh_usage()
-        QMessageBox.information(self, "Temizlendi", f"{format_size(freed)} yer açıldı.")
+        QMessageBox.information(self, tr("Temizlendi"), tr('{v} yer açıldı.').format(v=format_size(freed)))

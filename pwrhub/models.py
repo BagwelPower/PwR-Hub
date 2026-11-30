@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from pwrhub.i18n import N_, tr
+
 # Oyun kaynakları
 SOURCE_STEAM = "steam"
 SOURCE_EPIC = "epic"
@@ -22,7 +24,7 @@ SOURCE_LABELS = {
     SOURCE_UBISOFT: "Ubisoft Connect",
     SOURCE_EA: "EA app",
     SOURCE_BATTLENET: "Battle.net",
-    SOURCE_MANUAL: "Elle eklendi",
+    SOURCE_MANUAL: N_("Elle eklendi"),
 }
 
 
@@ -85,7 +87,7 @@ class Game:
 
     @property
     def source_label(self) -> str:
-        return SOURCE_LABELS.get(self.source, self.source)
+        return tr(SOURCE_LABELS.get(self.source, self.source))
 
 
 @dataclass

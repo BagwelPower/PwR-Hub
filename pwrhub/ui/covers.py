@@ -10,7 +10,14 @@ import hashlib
 from pathlib import Path
 
 from PySide6.QtCore import QFileInfo, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPixmap,
+)
 from PySide6.QtWidgets import QFileIconProvider
 
 from pwrhub.models import Game

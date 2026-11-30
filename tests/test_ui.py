@@ -4,7 +4,12 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+)
 
 from pwrhub import launcher  # noqa: E402
 from pwrhub.db import Database  # noqa: E402
@@ -272,7 +277,11 @@ def test_cover_cache_is_bounded(window):
 
 def test_settings_dialog_saves_preferences(window, tmp_path, monkeypatch):
     from pwrhub import updater
-    from pwrhub.ui.settings_dialog import KEY_CLOSE_TO_TRAY, KEY_SHOW_REPORT, SettingsDialog
+    from pwrhub.ui.settings_dialog import (
+        KEY_CLOSE_TO_TRAY,
+        KEY_SHOW_REPORT,
+        SettingsDialog,
+    )
 
     dialog = SettingsDialog(window._db)
     assert dialog.tray.isChecked() and dialog.report.isChecked() and not dialog.updates.isChecked()

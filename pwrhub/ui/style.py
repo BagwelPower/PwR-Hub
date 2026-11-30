@@ -1,5 +1,7 @@
 """Renkler ve Qt stil sayfası. Görünümü değiştirmek için tek yer burası."""
 
+from pwrhub.i18n import N_
+
 # Renk paleti (koyu tema). Logonun renkleriyle uyumludur: lacivert zemin,
 # turuncu ana vurgu, camgöbeği ikinci vurgu.
 BG = "#0b101b"          # pencere arka planı
@@ -17,9 +19,9 @@ ACCENT_2 = "#22c8ff"    # ikinci vurgu (camgöbeği): odak çerçeveleri, seçil
 # açısından doğrulanmış bir palet; sırası sabittir (kaynak -> renk hiç değişmez).
 SERIES = {"cpu": "#3987e5", "mem": "#d95926", "disk": "#199e70", "gpu": "#c98500",
           "fps": "#3987e5", "fps_low": "#d95926"}
-SERIES_LABELS = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek",
-                 "disk": "Disk", "gpu": "Ekran kartı", "vram": "Ekran kartı belleği (VRAM)",
-                 "temp": "Ekran kartı sıcaklığı", "ctemp": "İşlemci sıcaklığı"}
+SERIES_LABELS = {"cpu": N_("İşlemci"), "core": N_("En yoğun çekirdek"), "mem": N_("Bellek"),
+                 "disk": N_("Disk"), "gpu": N_("Ekran kartı"), "vram": N_("Ekran kartı belleği (VRAM)"),
+                 "temp": N_("Ekran kartı sıcaklığı"), "ctemp": N_("İşlemci sıcaklığı")}
 BAR = "#3987e5"          # tek serili çubuk grafikler
 GRID = "#1e2940"         # grafik ızgara çizgileri (geri planda kalmalı)
 
@@ -41,7 +43,7 @@ CARD_H = COVER_H + 2 * CARD_PADDING + CARD_TEXT_H
 CARD_RADIUS = 10
 
 # Kullanıcının seçebildiği kart boyutları: (anahtar, ad, ölçek)
-CARD_SIZES = [("small", "Küçük", 0.75), ("medium", "Orta", 1.0), ("large", "Büyük", 1.3)]
+CARD_SIZES = [("small", N_("Küçük"), 0.75), ("medium", N_("Orta"), 1.0), ("large", N_("Büyük"), 1.3)]
 
 
 def card_scale(key: str) -> float:

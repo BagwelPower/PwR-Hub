@@ -66,7 +66,7 @@ jobs:
           logman stop PwRHubCI -ets
           Write-Host "--- PresentMon çıktısının başı ---"
           Get-Content $out -TotalCount 5
-          python -c "import time; from pwrhub import fps; r = fps.FpsReader(); print('izin:', fps.has_permission(), 'kullanılabilir:', r.available); r.start(); time.sleep(4); print('çalışıyor:', r.running); r.stop(); print('durdu:', not r.running)"
+          python tools\fps_check.py
 
       - name: Taşınabilir PwRHub.exe derle
         run: python -m PyInstaller --noconfirm --clean pwrhub.spec

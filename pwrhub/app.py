@@ -9,7 +9,8 @@ from logging.handlers import RotatingFileHandler
 from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from pwrhub import backup, config, crash, single_instance
+from pwrhub import backup, config, crash, i18n, single_instance
+from pwrhub.i18n import tr
 from pwrhub.ui import style
 from pwrhub.ui.icon import app_icon
 from pwrhub.ui.main_window import MainWindow
@@ -44,6 +45,7 @@ def _setup_logging() -> None:
 
 def main() -> int:
     _setup_logging()
+    i18n.set_language(i18n.resolve(i18n.saved_setting(config.data_dir())))
 
     app = QApplication(sys.argv)
     app.setApplicationName("PwR Hub")
@@ -62,9 +64,9 @@ def main() -> int:
         if single_instance.send_to_running():
             return 0
         QMessageBox.information(
-            None, "PwR Hub zaten çalışıyor",
-            "PwR Hub arka planda açık. Saatin yanındaki bildirim alanındaki "
-            "simgesine tıklayarak pencereyi açabilirsin.",
+            None, tr("PwR Hub zaten çalışıyor"),
+            tr("PwR Hub arka planda açık. Saatin yanındaki bildirim alanındaki "
+            "simgesine tıklayarak pencereyi açabilirsin."),
         )
         return 0
 
@@ -73,8 +75,9 @@ def main() -> int:
         db, recovery_note = backup.open_database(db_path)
     except backup.DatabaseUnavailable as exc:
         logging.getLogger("pwrhub").error("%s", exc)
-        QMessageBox.critical(None, "PwR Hub açılamadı",
-                             f"{exc}\n\nBilgisayarı yeniden başlatıp tekrar dene. Verilerine dokunulmadı.")
+        QMessageBox.critical(None, tr("PwR Hub açılamadı"),
+                             tr("{exc}\n\nBilgisayarı yeniden başlatıp tekrar dene. Verilerine dokunulmadı.")
+                             .format(exc=exc))
         lock.unlock()
         return 1
     # İkinci açılışları dinlemeye ancak veritabanı açıldıktan sonra başla.
@@ -83,7 +86,7 @@ def main() -> int:
     window = MainWindow(db, db_path)
     server.message.connect(lambda _message: window.show_window())
     if recovery_note:
-        QTimer.singleShot(300, lambda: QMessageBox.warning(window, "Veritabanı kurtarıldı", recovery_note))
+        QTimer.singleShot(300, lambda: QMessageBox.warning(window, tr("Veritabanı kurtarıldı"), recovery_note))
     backup.backup_in_background(db_path)   # günde bir yedek
     # Windows açılışında "--minimized" ile başlar: pencere açılmaz, tepside bekler.
     if not ("--minimized" in sys.argv and window.has_tray):

@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from pwrhub.i18n import N_, percent, tr
 from pwrhub.models import Sample
 
 RESOURCES = ("cpu", "core", "mem", "disk", "gpu", "vram", "temp", "ctemp")
@@ -58,48 +59,49 @@ _FIELD = {"cpu": "cpu", "core": "cpu_core", "mem": "mem", "disk": "disk",
           "gpu": "gpu", "vram": "gpu_mem", "temp": "gpu_temp", "ctemp": "cpu_temp"}
 
 RESOURCE_NAMES = {
-    "cpu": "işlemci",
-    "core": "tek bir işlemci çekirdeği",
-    "mem": "bellek",
-    "disk": "disk",
-    "gpu": "ekran kartı",
-    "vram": "ekran kartı belleği (VRAM)",
-    "temp": "ekran kartı sıcaklığı",
-    "ctemp": "işlemci sıcaklığı",
+    "cpu": N_("işlemci"),
+    "core": N_("tek bir işlemci çekirdeği"),
+    "mem": N_("bellek"),
+    "disk": N_("disk"),
+    "gpu": N_("ekran kartı"),
+    "vram": N_("ekran kartı belleği (VRAM)"),
+    "temp": N_("ekran kartı sıcaklığı"),
+    "ctemp": N_("işlemci sıcaklığı"),
 }
 # "...nin %48 kadarını" kalıbı için
-_RESOURCE_OF = {"cpu": "işlemcinin", "core": "işlemcinin", "mem": "belleğin", "gpu": "ekran kartının"}
+_RESOURCE_OF = {"cpu": N_("işlemcinin"), "core": N_("işlemcinin"), "mem": N_("belleğin"),
+                "gpu": N_("ekran kartının")}
 # Kaynağın oyun / diğer program payının okunduğu alanlar (çekirdek için işlemci payı kullanılır).
 _SHARE_FIELD = {"cpu": "cpu", "core": "cpu", "mem": "mem", "disk": "disk", "gpu": "gpu"}
 
 # Sık görülen programların anlaşılır adları.
 _FRIENDLY = {
-    "chrome.exe": "Chrome (tarayıcı)",
-    "msedge.exe": "Edge (tarayıcı)",
-    "firefox.exe": "Firefox (tarayıcı)",
-    "opera.exe": "Opera (tarayıcı)",
-    "brave.exe": "Brave (tarayıcı)",
+    "chrome.exe": N_("Chrome (tarayıcı)"),
+    "msedge.exe": N_("Edge (tarayıcı)"),
+    "firefox.exe": N_("Firefox (tarayıcı)"),
+    "opera.exe": N_("Opera (tarayıcı)"),
+    "brave.exe": N_("Brave (tarayıcı)"),
     "discord.exe": "Discord",
     "spotify.exe": "Spotify",
-    "obs64.exe": "OBS (yayın/kayıt)",
+    "obs64.exe": N_("OBS (yayın/kayıt)"),
     "steam.exe": "Steam",
     "steamwebhelper.exe": "Steam",
-    "epicgameslauncher.exe": "Epic Games Launcher",
-    "msmpeng.exe": "Windows Defender (virüs taraması)",
-    "searchindexer.exe": "Windows Arama dizinleyicisi",
-    "tiworker.exe": "Windows Update",
+    "epicgameslauncher.exe": N_("Epic Games Launcher"),
+    "msmpeng.exe": N_("Windows Defender (virüs taraması)"),
+    "searchindexer.exe": N_("Windows Arama dizinleyicisi"),
+    "tiworker.exe": N_("Windows Update"),
     "onedrive.exe": "OneDrive",
-    "teams.exe": "Microsoft Teams",
-    "explorer.exe": "Windows Gezgini",
-    "dwm.exe": "Windows masaüstü",
+    "teams.exe": N_("Microsoft Teams"),
+    "explorer.exe": N_("Windows Gezgini"),
+    "dwm.exe": N_("Windows masaüstü"),
 }
 
 # Not aralıkları: (üst sınır, etiket, düzey). Düzey arayüzde rengi belirler.
 _LEVELS = [
-    (25, "Rahat", "good"),
-    (50, "Hafif zorlandı", "warning"),
-    (75, "Zorlandı", "serious"),
-    (101, "Çok zorlandı", "critical"),
+    (25, N_("Rahat"), "good"),
+    (50, N_("Hafif zorlandı"), "warning"),
+    (75, N_("Zorlandı"), "serious"),
+    (101, N_("Çok zorlandı"), "critical"),
 ]
 
 
@@ -109,7 +111,7 @@ def friendly_name(process_name: str) -> str:
         return ""
     known = _FRIENDLY.get(process_name.lower())
     if known:
-        return known
+        return tr(known)
     return process_name[:-4] if process_name.lower().endswith(".exe") else process_name
 
 
@@ -125,7 +127,7 @@ def measured(sample: Sample, resource: str) -> bool:
 
 def format_value(resource: str, value: float) -> str:
     """Değeri birimiyle yazar: '%95' ya da '87°C'."""
-    return f"{round(value)}°C" if resource in TEMPERATURES else f"%{round(value)}"
+    return f"{round(value)}°C" if resource in TEMPERATURES else percent(value)
 
 
 def strain(resource: str, value: float) -> float:
@@ -144,8 +146,8 @@ def score_level(score: int) -> tuple[str, str]:
     """Nota karşılık gelen (etiket, düzey)."""
     for limit, label, level in _LEVELS:
         if score < limit:
-            return label, level
-    return _LEVELS[-1][1], _LEVELS[-1][2]
+            return tr(label), level
+    return tr(_LEVELS[-1][1]), _LEVELS[-1][2]
 
 
 @dataclass
@@ -214,7 +216,7 @@ def _find_worst(samples: list[Sample], game_name: str) -> WorstMoment | None:
         value = sample.gpu_mem or 0.0
         if sample.game_gpu_mem >= value / 2:
             return WorstMoment(sample.ts, resource, value, game_name, sample.game_gpu_mem, True, sample.cpu)
-        return WorstMoment(sample.ts, resource, value, "diğer programlar",
+        return WorstMoment(sample.ts, resource, value, tr("diğer programlar"),
                            value - sample.game_gpu_mem, False, sample.cpu)
     share = _SHARE_FIELD[resource]
     game_amount = getattr(sample, f"game_{share}")
@@ -229,68 +231,72 @@ def _find_worst(samples: list[Sample], game_name: str) -> WorstMoment | None:
 
 
 def _pct(value: float) -> str:
-    return f"%{round(value)}"
+    return percent(value)
 
 
 def _headline(worst: WorstMoment) -> str:
     """En zor anı anlatan cümle."""
-    who = "oyunun kendisi" if worst.culprit_is_game else worst.culprit
-    when = f"Saat {worst.ts:%H:%M} civarında"
+    who = tr("oyunun kendisi") if worst.culprit_is_game else worst.culprit
+    when = tr('Saat {ts:%H:%M} civarında').format(ts=worst.ts)
     if worst.resource == "core":
         return (
-            f"{when} işlemcinin bir çekirdeği {_pct(worst.value)} seviyesine çıktı "
-            f"(toplam işlemci kullanımı yalnızca {_pct(worst.total_cpu)} iken). "
-            f"Bu, işin tek çekirdeğe yığıldığını gösterir; o sırada işlemciyi en çok {who} kullanıyordu."
+            tr('{when} işlemcinin bir çekirdeği {v} seviyesine çıktı (toplam işlemci kullanımı yalnızca '
+               '{v2} iken). Bu, işin tek çekirdeğe yığıldığını gösterir; o sırada işlemciyi en çok {who} '
+               'kullanıyordu.').format(when=when, v=_pct(worst.value), v2=_pct(worst.total_cpu), who=who)
         )
     if worst.resource == "temp":
-        return (f"{when} ekran kartı {round(worst.value)}°C sıcaklığa ulaştı. Bu sıcaklıkta "
-                "ekran kartları kendini korumak için yavaşlar ve oyun takılabilir.")
+        return (tr('{when} ekran kartı {v}°C sıcaklığa ulaştı. Bu sıcaklıkta ekran kartları kendini korumak '
+                   'için yavaşlar ve oyun takılabilir.').format(when=when, v=round(worst.value)))
     if worst.resource == "ctemp":
-        return (f"{when} işlemci {round(worst.value)}°C sıcaklığa ulaştı. Bu sıcaklıkta "
-                "işlemciler kendini korumak için yavaşlar ve oyun takılabilir.")
+        return (tr('{when} işlemci {v}°C sıcaklığa ulaştı. Bu sıcaklıkta işlemciler kendini korumak için '
+                   'yavaşlar ve oyun takılabilir.').format(when=when, v=round(worst.value)))
     if worst.resource == "vram":
-        return (f"{when} ekran kartı belleği (VRAM) {_pct(worst.value)} doldu; o sırada {who} "
-                f"VRAM'in {_pct(worst.culprit_amount)} kadarını kullanıyordu.")
-    name = RESOURCE_NAMES[worst.resource]
+        return (tr("{when} ekran kartı belleği (VRAM) {v} doldu; o sırada {who} VRAM'in {v2} kadarını "
+                   'kullanıyordu.').format(
+                           when=when, v=_pct(worst.value), who=who, v2=_pct(worst.culprit_amount)))
+    name = tr(RESOURCE_NAMES[worst.resource])
     if worst.resource == "disk":
-        share = f"saniyede {worst.culprit_amount:.0f} MB okuyup yazıyordu"
+        share = tr('saniyede {culprit_amount:.0f} MB okuyup yazıyordu').format(
+                culprit_amount=worst.culprit_amount)
     else:
-        share = (f"{_RESOURCE_OF[worst.resource]} {_pct(worst.culprit_amount)} "
-                 "kadarını tek başına kullanıyordu")
-    return f"{when} {name} {_pct(worst.value)} seviyesine çıktı; o sırada {who} {share}."
+        share = (tr('{v} {v2} kadarını tek başına kullanıyordu').format(
+                v=tr(_RESOURCE_OF[worst.resource]), v2=_pct(worst.culprit_amount)))
+    return tr('{when} {name} {v} seviyesine çıktı; o sırada {who} {share}.').format(
+            when=when, name=name, v=_pct(worst.value), who=who, share=share)
 
 
 def _advice(worst: WorstMoment) -> str:
     """En zor ana göre tek cümlelik öneri."""
     if worst.resource == "temp":
-        return ("Kasanın hava akışını ve fanlardaki tozu kontrol et. Oyunda FPS sınırı "
-                "koymak ekran kartını daha serin tutar.")
+        return (tr("Kasanın hava akışını ve fanlardaki tozu kontrol et. Oyunda FPS sınırı "
+                "koymak ekran kartını daha serin tutar."))
     if worst.resource == "ctemp":
-        return ("İşlemci soğutucusundaki tozu ve fanların çalıştığını kontrol et; dizüstüyse sert "
-                "ve düz bir zeminde oyna. Sorun sürerse termal macunun yenilenmesi gerekebilir.")
+        return (tr("İşlemci soğutucusundaki tozu ve fanların çalıştığını kontrol et; dizüstüyse sert "
+                "ve düz bir zeminde oyna. Sorun sürerse termal macunun yenilenmesi gerekebilir."))
     if worst.resource == "vram":
         if worst.culprit_is_game:
-            return ("Ekran kartı belleğini en çok oyunun kendisi doldurdu. Doku kalitesini "
-                    "ya da çözünürlüğü düşürmek takılmaları azaltır.")
-        return ("Ekran kartı belleğinin büyük kısmını oyun dışındaki programlar kullanıyordu. "
-                "Tarayıcıyı ve video oynatan programları kapatmak yardımcı olabilir.")
+            return (tr("Ekran kartı belleğini en çok oyunun kendisi doldurdu. Doku kalitesini "
+                    "ya da çözünürlüğü düşürmek takılmaları azaltır."))
+        return (tr("Ekran kartı belleğinin büyük kısmını oyun dışındaki programlar kullanıyordu. "
+                "Tarayıcıyı ve video oynatan programları kapatmak yardımcı olabilir."))
     if not worst.culprit_is_game:
-        return f"Oynarken {worst.culprit} programını kapatmak takılmaları azaltabilir."
+        return tr('Oynarken {culprit} programını kapatmak takılmaları azaltabilir.').format(
+                culprit=worst.culprit)
     if worst.resource == "mem":
-        return ("Belleği en çok oyunun kendisi kullanıyordu. Arka plandaki programları "
-                "kapatmak ya da oyunun doku kalitesini düşürmek yardımcı olabilir.")
+        return (tr("Belleği en çok oyunun kendisi kullanıyordu. Arka plandaki programları "
+                "kapatmak ya da oyunun doku kalitesini düşürmek yardımcı olabilir."))
     if worst.resource == "cpu":
-        return ("İşlemciyi en çok oyunun kendisi kullanıyordu. Oyunun grafik ayarlarını "
-                "(özellikle gölge ve çizim mesafesi) düşürmek yardımcı olabilir.")
+        return (tr("İşlemciyi en çok oyunun kendisi kullanıyordu. Oyunun grafik ayarlarını "
+                "(özellikle gölge ve çizim mesafesi) düşürmek yardımcı olabilir."))
     if worst.resource == "core":
-        return ("Oyun tek bir işlemci çekirdeğine yükleniyor. Oyunda FPS sınırı koymak ya da "
+        return (tr("Oyun tek bir işlemci çekirdeğine yükleniyor. Oyunda FPS sınırı koymak ya da "
                 "kalabalık sahneleri etkileyen ayarları (çizim mesafesi, nüfus yoğunluğu) "
-                "düşürmek yardımcı olabilir.")
+                "düşürmek yardımcı olabilir."))
     if worst.resource == "gpu":
-        return ("Ekran kartı sınırda çalıştı. Çözünürlüğü ya da grafik kalitesini düşürmek "
-                "ya da oyunda FPS sınırı koymak daha akıcı bir oyun sağlar.")
-    return ("Diski en çok oyunun kendisi kullanıyordu. Bu genelde yükleme ekranlarında "
-            "olur; oyun bir SSD'ye kuruluysa daha az hissedilir.")
+        return (tr("Ekran kartı sınırda çalıştı. Çözünürlüğü ya da grafik kalitesini düşürmek "
+                "ya da oyunda FPS sınırı koymak daha akıcı bir oyun sağlar."))
+    return (tr("Diski en çok oyunun kendisi kullanıyordu. Bu genelde yükleme ekranlarında "
+            "olur; oyun bir SSD'ye kuruluysa daha az hissedilir."))
 
 
 # %1 düşük FPS ortalamanın bu oranının altına inerse "sert düşüş" sayılır.
@@ -316,22 +322,25 @@ def _fps_summary(samples: list[Sample]) -> FpsSummary | None:
 
 
 def _fps_lines(summary: FpsSummary) -> list[str]:
-    lines = [f"Oyun ortalama {round(summary.average)} FPS ile aktı; en yavaş karelerde "
-             f"(%1 düşük) {round(summary.low)} FPS'e indi."]
+    lines = [tr("Oyun ortalama {v} FPS ile aktı; en yavaş karelerde (%1 düşük) {v2} FPS'e indi.").format(
+            v=round(summary.average), v2=round(summary.low))]
     if summary.spikes:
-        lines.append(f"Oturum boyunca {summary.spikes} kez gözle görülebilecek takılma "
-                     "(normalden çok uzun süren kare) oldu.")
+        lines.append(tr('Oturum boyunca {spikes} kez gözle görülebilecek takılma (normalden çok uzun süren '
+                        'kare) oldu.').format(spikes=summary.spikes))
     if summary.worst_ts is not None:
-        when = f"En sert düşüş saat {summary.worst_ts:%H:%M} civarındaydı ({round(summary.worst_low)} FPS)"
+        when = tr('En sert düşüş saat {worst_ts:%H:%M} civarındaydı ({v} FPS)').format(
+                worst_ts=summary.worst_ts, v=round(summary.worst_low))
         if summary.worst_resource:
-            lines.append(f"{when}; o sırada {RESOURCE_NAMES[summary.worst_resource]} zorlanıyordu.")
+            lines.append(tr('{when}; o sırada {v} zorlanıyordu.').format(
+                    when=when, v=tr(RESOURCE_NAMES[summary.worst_resource])))
         else:
-            lines.append(f"{when}; o anda bilgisayarın kaynakları rahattı. Bu tür düşüşler genelde "
-                         "oyunun kendisinden kaynaklanır (yeni bölüm yüklemesi, gölgelendirici derleme).")
+            lines.append(tr('{when}; o anda bilgisayarın kaynakları rahattı. Bu tür düşüşler genelde oyunun '
+                            'kendisinden kaynaklanır (yeni bölüm yüklemesi, gölgelendirici derleme).').format(
+                                    when=when))
     return lines
 
 
-def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) -> Report | None:
+def analyze(samples: list[Sample], game_name: str = "", memory_gb: int = 0) -> Report | None:
     """Bir oturumun örneklerinden rapor üretir. Örnek yoksa None döner.
 
     `memory_gb` verilirse (bilgisayarın toplam belleği) bellek sıkışmasında
@@ -339,6 +348,7 @@ def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) 
     """
     if not samples:
         return None
+    game_name = game_name or tr("Oyun")
 
     count = len(samples)
     available = {r for r in OPTIONAL if any(measured(s, r) for s in samples)}
@@ -367,33 +377,34 @@ def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) 
     fps = _fps_summary(samples)
     lines: list[str] = _fps_lines(fps) if fps else []
     if worst is None:
-        lines.append("Bilgisayarın bu oturumda hiç zorlanmadı; ölçülen bütün kaynaklar hep rahattı.")
+        lines.append(tr("Bilgisayarın bu oturumda hiç zorlanmadı; ölçülen bütün kaynaklar hep rahattı."))
     else:
         lines.append(_headline(worst))
         for r in RESOURCES:
             if over[r] < 5:
                 continue
             if r in TEMPERATURES:
-                part = "ekran kartı" if r == "temp" else "işlemci"
-                lines.append(f"Oturumun {_pct(over[r])} kadarında {part} "
-                             f"{round(THRESHOLDS[r])}°C'nin üzerindeydi.")
+                part = tr("ekran kartı") if r == "temp" else tr("işlemci")
+                lines.append(tr("Oturumun {v} kadarında {part} {v2}°C'nin üzerindeydi.").format(
+                        v=_pct(over[r]), part=part, v2=round(THRESHOLDS[r])))
             elif r == "vram":
-                lines.append(f"Oturumun {_pct(over[r])} kadarında ekran kartı belleği "
-                             "neredeyse doluydu.")
+                lines.append(tr('Oturumun {v} kadarında ekran kartı belleği neredeyse doluydu.').format(
+                        v=_pct(over[r])))
             else:
                 lines.append(
-                    f"Oturumun {_pct(over[r])} kadarında {RESOURCE_NAMES[r]} sınıra yakın çalıştı."
+                    tr('Oturumun {v} kadarında {v2} sınıra yakın çalıştı.').format(
+                            v=_pct(over[r]), v2=tr(RESOURCE_NAMES[r]))
                 )
         if score >= 25:
             lines.append(_advice(worst))
             if worst.resource == "mem" and 0 < memory_gb <= 8:
-                lines.append(f"Bilgisayarında {memory_gb} GB bellek var; günümüz oyunlarının "
-                             "çoğu için 16 GB önerilir.")
+                lines.append(tr('Bilgisayarında {memory_gb} GB bellek var; günümüz oyunlarının çoğu için 16 '
+                                'GB önerilir.').format(memory_gb=memory_gb))
         else:
-            lines.append("Bu kısa süreli bir yükselmeydi; genel olarak bilgisayarın rahattı.")
+            lines.append(tr("Bu kısa süreli bir yükselmeydi; genel olarak bilgisayarın rahattı."))
     if not has_gpu:
-        lines.append("Not: Bu oturumda ekran kartı ölçülemedi; ekran kartından kaynaklanan "
-                     "takılmalar bu rapora yansımaz.")
+        lines.append(tr("Not: Bu oturumda ekran kartı ölçülemedi; ekran kartından kaynaklanan "
+                     "takılmalar bu rapora yansımaz."))
 
     return Report(score, label, level, average, peak, game_average, over, worst, available, lines, fps)
 
@@ -411,35 +422,37 @@ def compare_to_history(score: int, previous: list[int]) -> str | None:
         return None
     average = round(sum(previous) / len(previous))
     if score - average >= NOTABLE_DIFF:
-        return (f"Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha zorlu geçti. "
-                "Yeni bir güncelleme, arka planda açık kalan bir program ya da ısınma sebep olabilir.")
+        return (tr('Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha zorlu geçti. Yeni '
+                   'bir güncelleme, arka planda açık kalan bir program ya da ısınma sebep olabilir.').format(
+                           average=average))
     if average - score >= NOTABLE_DIFF:
-        return f"Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha rahat geçti."
-    return f"Bu oturum, bu oyundaki ortalamana ({average}) yakın."
+        return tr('Bu oturum, bu oyundaki ortalamandan ({average}) belirgin şekilde daha rahat geçti.').format(
+                average=average)
+    return tr('Bu oturum, bu oyundaki ortalamana ({average}) yakın.').format(average=average)
 
 
-TABLE_NAMES = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek", "disk": "Disk",
-               "gpu": "Ekran kartı", "vram": "Ekran kartı belleği", "temp": "Ekran kartı sıcaklığı",
-               "ctemp": "İşlemci sıcaklığı"}
+TABLE_NAMES = {"cpu": N_("İşlemci"), "core": N_("En yoğun çekirdek"), "mem": N_("Bellek"), "disk": N_("Disk"),
+               "gpu": N_("Ekran kartı"), "vram": N_("Ekran kartı belleği"), "temp": N_("Ekran kartı sıcaklığı"),
+               "ctemp": N_("İşlemci sıcaklığı")}
 
 
 def as_text(result: Report, game_name: str, started: datetime, duration: str,
             extra: list[str] | None = None) -> str:
     """Raporu paylaşılabilir düz metne çevirir (forum, Discord vb. için)."""
     lines = [
-        f"PwR Hub performans raporu: {game_name}",
+        tr('PwR Hub performans raporu: {game_name}').format(game_name=game_name),
         f"{started:%d.%m.%Y %H:%M} · {duration}",
-        f"Zorlanma notu: {result.score}/100 ({result.label})",
+        tr('Zorlanma notu: {score}/100 ({label})').format(score=result.score, label=result.label),
         "",
     ]
     lines += [f"- {line}" for line in result.lines + (extra or [])]
     if result.fps:
-        lines += ["", f"FPS: ortalama {round(result.fps.average)}, %1 düşük {round(result.fps.low)}, "
-                      f"takılma karesi {result.fps.spikes}"]
-    lines += ["", "Kaynak: ortalama / en yüksek"]
+        lines += ["", tr('FPS: ortalama {v}, %1 düşük {v2}, takılma karesi {spikes}').format(
+                v=round(result.fps.average), v2=round(result.fps.low), spikes=result.fps.spikes)]
+    lines += ["", tr("Kaynak: ortalama / en yüksek")]
     for resource in RESOURCES:
         if resource in OPTIONAL and resource not in result.available:
             continue
-        lines.append(f"{TABLE_NAMES[resource]}: {format_value(resource, result.average[resource])}"
+        lines.append(f"{tr(TABLE_NAMES[resource])}: {format_value(resource, result.average[resource])}"
                      f" / {format_value(resource, result.peak[resource])}")
     return "\n".join(lines)

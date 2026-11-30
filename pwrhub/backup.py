@@ -17,6 +17,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from pwrhub.db import Database
+from pwrhub.i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -147,8 +148,8 @@ def open_database(db_path: Path) -> tuple[Database, str]:
     except sqlite3.DatabaseError as exc:
         if not _is_corrupt(db_path):
             raise DatabaseUnavailable(
-                "PwR Hub'ın veritabanı şu an açılamıyor (başka bir program kullanıyor olabilir ya "
-                f"da disk dolu olabilir). Ayrıntı: {exc}") from exc
+                tr("PwR Hub'ın veritabanı şu an açılamıyor (başka bir program kullanıyor olabilir ya da "
+                   'disk dolu olabilir). Ayrıntı: {exc}').format(exc=exc)) from exc
         log.error("Veritabanı bozuk: %s", exc)
 
     # Bozuk dosyayı (ve yanındaki WAL dosyalarını) silmeden kenara al.
@@ -165,7 +166,8 @@ def open_database(db_path: Path) -> tuple[Database, str]:
     except OSError as exc:
         _put_back(moved)   # yarım kalan taşımayı geri al
         raise DatabaseUnavailable(
-            f"Veritabanı bozuk ama kenara alınamadı (dosya kullanımda olabilir): {exc}") from exc
+            tr('Veritabanı bozuk ama kenara alınamadı (dosya kullanımda olabilir): {exc}').format(
+                    exc=exc)) from exc
 
     try:
         return _restore_or_start_fresh(db_path, broken)
@@ -174,7 +176,7 @@ def open_database(db_path: Path) -> tuple[Database, str]:
         raise
     except Exception as exc:   # beklenmeyen hata: bozuk dosyayı yerine koy, sonraki açılışta yeniden denensin
         _put_back(moved)
-        raise DatabaseUnavailable(f"Veritabanı kurtarılamadı: {exc}") from exc
+        raise DatabaseUnavailable(tr('Veritabanı kurtarılamadı: {exc}').format(exc=exc)) from exc
 
 
 def _put_back(moved: list[tuple[Path, Path]]) -> None:
@@ -201,8 +203,9 @@ def _restore_or_start_fresh(db_path: Path, broken: Path) -> tuple[Database, str]
             continue
         day = candidate.stem.removeprefix(_PREFIX)
         return db, (
-            f"Veritabanı dosyası bozulmuştu. Verilerin {day} tarihli yedekten geri yüklendi; "
-            f"o tarihten sonraki oturumlar kayıp olabilir. Bozuk dosya silinmedi: {broken.name}"
+            tr('Veritabanı dosyası bozulmuştu. Verilerin {day} tarihli yedekten geri yüklendi; o tarihten '
+               'sonraki oturumlar kayıp olabilir. Bozuk dosya silinmedi: {name}').format(
+                       day=day, name=broken.name)
         )
     try:
         db = Database(db_path)
@@ -211,9 +214,9 @@ def _restore_or_start_fresh(db_path: Path, broken: Path) -> tuple[Database, str]
         # sonraki açılışta onun üzerine işlenmesinler.
         for suffix in ("", "-wal", "-shm"):
             Path(str(db_path) + suffix).unlink(missing_ok=True)
-        raise DatabaseUnavailable(f"Yeni veritabanı da oluşturulamadı: {exc}") from exc
+        raise DatabaseUnavailable(tr('Yeni veritabanı da oluşturulamadı: {exc}').format(exc=exc)) from exc
     return db, (
-        "Veritabanı dosyası bozulmuştu ve kullanılabilir bir yedek bulunamadı. PwR Hub temiz "
-        "bir veritabanıyla başladı; oyunların yeniden taranacak. Bozuk dosya silinmedi: "
-        f"{broken.name}"
+        tr('Veritabanı dosyası bozulmuştu ve kullanılabilir bir yedek bulunamadı. PwR Hub temiz bir '
+           'veritabanıyla başladı; oyunların yeniden taranacak. Bozuk dosya silinmedi: {name}').format(
+                   name=broken.name)
     )

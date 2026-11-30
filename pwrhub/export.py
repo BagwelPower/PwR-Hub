@@ -7,9 +7,10 @@ from datetime import datetime
 from pathlib import Path
 
 from pwrhub.db import Database
+from pwrhub.i18n import N_, tr
 from pwrhub.models import SOURCE_LABELS
 
-HEADER = ["Oyun", "Kaynak", "Başlangıç", "Bitiş", "Süre (dakika)", "Zorlanma notu"]
+HEADER = [N_("Oyun"), N_("Kaynak"), N_("Başlangıç"), N_("Bitiş"), N_("Süre (dakika)"), N_("Zorlanma notu")]
 
 
 def _stamp(iso: str) -> str:
@@ -25,11 +26,11 @@ def write_sessions_csv(db: Database, path: str | Path) -> int:
     rows = db.export_sessions()
     with open(path, "w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle, delimiter=";")
-        writer.writerow(HEADER)
+        writer.writerow([tr(title) for title in HEADER])
         for row in rows:
             writer.writerow([
                 row["game"],
-                SOURCE_LABELS.get(row["source"], row["source"]),
+                tr(SOURCE_LABELS.get(row["source"], row["source"])),
                 _stamp(row["started_at"]),
                 _stamp(row["ended_at"]),
                 round(row["duration_s"] / 60),

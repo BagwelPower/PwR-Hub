@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from pwrhub.cmdline import build_args
+from pwrhub.i18n import tr
 from pwrhub.models import Game
 
 
@@ -46,7 +47,7 @@ def _start_elevated(exe: Path, verb: str, args: str, cwd: str) -> None:
     except OSError as exc:
         if getattr(exc, "winerror", None) == _ERROR_CANCELLED:
             raise LaunchCancelled() from exc
-        raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
+        raise LaunchError(tr('Oyun yönetici olarak başlatılamadı:\n{exc}').format(exc=exc)) from exc
 
 
 def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
@@ -54,7 +55,7 @@ def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
     """Exe'yi çalıştırır. Çalışma klasörü verilmemişse exe'nin kendi klasörü
     kullanılır (oyunlar dosyalarını genelde oradan arar)."""
     if not exe.is_file():
-        raise LaunchError(f"Oyun dosyası bulunamadı:\n{exe}")
+        raise LaunchError(tr('Oyun dosyası bulunamadı:\n{exe}').format(exe=exe))
     cwd = working_dir if working_dir and Path(working_dir).is_dir() else str(exe.parent)
     if as_admin and sys.platform == "win32":
         # Windows'un yönetici izni penceresi (UAC) gösterilir.
@@ -68,7 +69,7 @@ def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
         if sys.platform == "win32" and getattr(exc, "winerror", None) == 740:
             _start_elevated(exe, "open", args, cwd)
             return None
-        raise LaunchError(f"Oyun başlatılamadı:\n{exc}") from exc
+        raise LaunchError(tr('Oyun başlatılamadı:\n{exc}').format(exc=exc)) from exc
 
 
 def _launch_battlenet(uri: str) -> bool:
@@ -106,16 +107,17 @@ def launch(game: Game) -> subprocess.Popen | None:
             # mağazanın kaydındaki bağımsız değişkenler kullanılır.
             if not game.exe_path:
                 raise LaunchError(
-                    f"{game.source_label} başlatıcısı açılamadı:\n{exc}"
+                    tr('{source_label} başlatıcısı açılamadı:\n{exc}').format(
+                            source_label=game.source_label, exc=exc)
                 ) from exc
             return _run_exe(Path(game.exe_path), game.launch_args, False, game.working_dir)
     if game.exe_path:
         return _run_exe(Path(game.exe_path), game.effective_args, game.run_as_admin, game.working_dir)
-    raise LaunchError("Bu oyun için başlatma bilgisi yok.")
+    raise LaunchError(tr("Bu oyun için başlatma bilgisi yok."))
 
 
 def open_install_dir(game: Game) -> None:
     """Oyunun kurulu olduğu klasörü dosya gezgininde açar."""
     if not game.install_dir or not Path(game.install_dir).is_dir():
-        raise LaunchError("Oyun klasörü bulunamadı.")
+        raise LaunchError(tr("Oyun klasörü bulunamadı."))
     _open_uri(game.install_dir)

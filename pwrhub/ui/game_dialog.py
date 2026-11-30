@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from pwrhub import report, stats
 from pwrhub.db import Database
+from pwrhub.i18n import percent, tr
 from pwrhub.models import Game, Session
 from pwrhub.ui import style
 from pwrhub.ui.charts import BarChart, LineChart, ScoreChart
@@ -34,10 +35,10 @@ class ReportPanel(Card):
     """Seçilen oturumun performans raporu: not, yorumlar, tablo ve grafik."""
 
     def __init__(self, parent=None):
-        super().__init__("Performans raporu", parent)
+        super().__init__(tr("Performans raporu"), parent)
         self._report_text = ""
-        self._copy = QPushButton("Raporu kopyala")
-        self._copy.setToolTip("Raporu düz metin olarak panoya kopyalar (forum, Discord vb. için)")
+        self._copy = QPushButton(tr("Raporu kopyala"))
+        self._copy.setToolTip(tr("Raporu düz metin olarak panoya kopyalar (forum, Discord vb. için)"))
         self._copy.clicked.connect(self._copy_report)
         self.header.addWidget(self._copy)
 
@@ -64,7 +65,7 @@ class ReportPanel(Card):
         grid.setContentsMargins(0, 4, 0, 4)
         grid.setHorizontalSpacing(28)
         grid.setVerticalSpacing(6)
-        for column, title in enumerate(("Kaynak", "Ortalama", "En yüksek", "Oyunun payı (ort.)")):
+        for column, title in enumerate((tr("Donanım"), tr("Ortalama"), tr("En yüksek"), tr("Oyunun payı (ort.)"))):
             label = QLabel(title)
             label.setObjectName("tableHead")
             grid.addWidget(label, 0, column)
@@ -73,8 +74,9 @@ class ReportPanel(Card):
         for row, resource in enumerate(_TABLE_ROWS, start=1):
             # Grafikte çizgisi olan kaynakların yanında çizgi rengi gösterilir.
             color = style.SERIES.get(resource)
-            swatch = f"<span style='color:{color}'>■</span> " if color else "&nbsp;&nbsp;&nbsp;&nbsp;"
-            name = QLabel(swatch + style.SERIES_LABELS[resource])
+            swatch = ("<span style='color:{color}'>■</span> ").format(
+                    color=color) if color else "&nbsp;&nbsp;&nbsp;&nbsp;"
+            name = QLabel(swatch + tr(style.SERIES_LABELS[resource]))
             name.setTextFormat(Qt.TextFormat.RichText)
             grid.addWidget(name, row, 0)
             self._row_widgets[resource] = [name]
@@ -109,22 +111,25 @@ class ReportPanel(Card):
 
         if result is None:
             if session is None:
-                text = "Bu oyun henüz oynanmadı. İlk oturumdan sonra rapor burada görünecek."
+                text = tr("Bu oyun henüz oynanmadı. İlk oturumdan sonra rapor burada görünecek.")
             elif session.strain_score is not None:
                 label, _level = report.score_level(session.strain_score)
-                text = (f"Bu oturumun zorlanma notu {session.strain_score} ({label}). Ayrıntılı "
-                        "ölçümleri Ayarlar'dan temizlendiği için grafik gösterilemiyor.")
+                text = (tr('Bu oturumun zorlanma notu {strain_score} ({label}). Ayrıntılı ölçümleri '
+                           "Ayarlar'dan temizlendiği için grafik gösterilemiyor.").format(
+                                   strain_score=session.strain_score, label=label))
             else:
-                text = "Bu oturum için performans kaydı yok."
-            self._text.setText(f"<span style='color:{style.TEXT_MUTED}'>{text}</span>")
+                text = tr("Bu oturum için performans kaydı yok.")
+            self._text.setText(("<span style='color:{TEXT_MUTED}'>{text}</span>").format(
+                    TEXT_MUTED=style.TEXT_MUTED, text=text))
             return
 
         color = style.STATUS[result.level]
         self._score.setText(f"{result.score}<span style='font-size:15px; color:{style.TEXT_MUTED}'> / 100</span>")
         self._level.setText(
-            f"<span style='color:{color}; font-size:16px'>●</span> "
-            f"<b style='font-size:16px'>{result.label}</b><br>"
-            f"<span style='color:{style.TEXT_MUTED}'>Zorlanma notu: 0 rahat, 100 sürekli sınırda</span>"
+            tr("<span style='color:{color}; font-size:16px'>●</span> <b "
+               "style='font-size:16px'>{label}</b><br><span style='color:{TEXT_MUTED}'>Zorlanma notu: 0 "
+               'rahat, 100 sürekli sınırda</span>').format(
+                       color=color, label=result.label, TEXT_MUTED=style.TEXT_MUTED)
         )
         lines = list(result.lines)
         previous = [s.strain_score for s in db.list_sessions(game.id)
@@ -144,24 +149,24 @@ class ReportPanel(Card):
             self._cells[(resource, 1)].setText(report.format_value(resource, result.average[resource]))
             self._cells[(resource, 2)].setText(report.format_value(resource, result.peak[resource]))
             share = result.game_average.get(resource)
-            self._cells[(resource, 3)].setText("-" if share is None else f"%{round(share)}")
+            self._cells[(resource, 3)].setText("-" if share is None else percent(share))
 
         worst = result.worst
         self._chart.set_data(
             [s.ts for s in samples],
-            [(style.SERIES_LABELS[r], style.SERIES[r], [report.value_of(s, r) for s in samples])
+            [(tr(style.SERIES_LABELS[r]), style.SERIES[r], [report.value_of(s, r) for s in samples])
              for r in _CHART_LINES if r != "gpu" or result.has_gpu],
             marker=worst.ts if worst else None,
-            marker_text="En zor an",
+            marker_text=tr("En zor an"),
         )
         if result.fps:
             measured_fps = [s for s in samples if s.fps is not None]
             self._fps_chart.set_data(
                 [s.ts for s in measured_fps],
-                [("FPS (ortalama)", style.SERIES["fps"], [s.fps for s in measured_fps]),
-                 ("%1 düşük FPS", style.SERIES["fps_low"], [s.fps_low or 0.0 for s in measured_fps])],
+                [(tr("FPS (ortalama)"), style.SERIES["fps"], [s.fps for s in measured_fps]),
+                 (tr("%1 düşük FPS"), style.SERIES["fps_low"], [s.fps_low or 0.0 for s in measured_fps])],
                 marker=result.fps.worst_ts,
-                marker_text="En sert düşüş",
+                marker_text=tr("En sert düşüş"),
             )
 
 
@@ -169,9 +174,9 @@ class ReportPanel(Card):
         if not self._report_text:
             return
         QApplication.clipboard().setText(self._report_text)
-        self._copy.setText("Kopyalandı")
+        self._copy.setText(tr("Kopyalandı"))
         # Bağlam nesnesi verilir: pencere 2 sn içinde kapanırsa zamanlayıcı iptal olur.
-        QTimer.singleShot(2000, self._copy, lambda: self._copy.setText("Raporu kopyala"))
+        QTimer.singleShot(2000, self._copy, lambda: self._copy.setText(tr("Raporu kopyala")))
 
 
 def _memory_gb() -> int:
@@ -203,9 +208,9 @@ class GameDialog(QDialog):
         self._title = QLabel(game.name)
         self._title.setObjectName("title")
         header.addWidget(self._title, 1)
-        for text, signal, primary in (("Klasörü aç", self.folderRequested, False),
-                                      ("Oyun ayarları…", self.optionsRequested, False),
-                                      ("▶  Oyna", self.playRequested, True)):
+        for text, signal, primary in ((tr("Klasörü aç"), self.folderRequested, False),
+                                      (tr("Oyun ayarları…"), self.optionsRequested, False),
+                                      ("▶  " + tr("Oyna"), self.playRequested, True)):
             button = QPushButton(text)
             if primary:
                 button.setObjectName("primary")
@@ -216,24 +221,24 @@ class GameDialog(QDialog):
         # Oynanma özeti
         count = len(self._sessions)
         total = sum(s.duration_s for s in self._sessions)
-        tiles = [StatTile("Toplam süre"), StatTile("Son oynanma"),
-                 StatTile("Oturum sayısı"), StatTile("Ortalama oturum")]
+        tiles = [StatTile(tr("Toplam süre")), StatTile(tr("Son oynanma")),
+                 StatTile(tr("Oturum sayısı")), StatTile(tr("Ortalama oturum"))]
         tiles[0].set_value(stats.format_duration(total))
-        tiles[1].set_value(stats.format_date(self._sessions[0].ended_at) if count else "Hiç")
+        tiles[1].set_value(stats.format_date(self._sessions[0].ended_at) if count else tr("Hiç"))
         tiles[2].set_value(str(count))
         tiles[3].set_value(stats.format_duration(total / count) if count else "-")
         layout.addWidget(tile_row(tiles))
 
         # İki sekme: genel bakış (grafikler) ve oturumlar (seçilen oturumun raporu)
         self._tabs = QTabWidget()
-        self._tabs.addTab(self._build_overview(), "Genel bakış")
+        self._tabs.addTab(self._build_overview(), tr("Genel bakış"))
         sessions_tab = QWidget()
         body = QHBoxLayout(sessions_tab)
         body.setContentsMargins(0, 10, 0, 0)
         body.setSpacing(14)
         left = QVBoxLayout()
         left.setSpacing(8)
-        heading = QLabel("Oturumlar")
+        heading = QLabel(tr("Oturumlar"))
         heading.setObjectName("cardTitle")
         left.addWidget(heading)
         self._list = QListWidget()
@@ -251,7 +256,7 @@ class GameDialog(QDialog):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(self._report)
         body.addWidget(scroll, 1)
-        self._tabs.addTab(sessions_tab, f"Oturumlar ({count})")
+        self._tabs.addTab(sessions_tab, tr("Oturumlar ({count})").format(count=count))
         layout.addWidget(self._tabs, 1)
         # Oyun bitince açıldıysa doğrudan o oturumun raporu; yoksa genel bakış.
         self._tabs.setCurrentIndex(1 if session_id is not None or not count else 0)
@@ -275,15 +280,16 @@ class GameDialog(QDialog):
         layout.setContentsMargins(0, 10, 0, 0)
         layout.setSpacing(14)
 
-        days = Card("Son 30 gün")
+        days = Card(tr("Son 30 gün"))
         self._days = BarChart()
         self._days.setMinimumHeight(200)
         self._days.set_bars(stats.daily_bars(self._sessions, 30, day_numbers=True))
         days.body.addWidget(self._days)
         layout.addWidget(days)
 
-        scores = Card("Zorlanma notu geçmişi")
-        hint = QLabel("Son 30 oturum. Not yükseliyorsa bilgisayarın bu oyunda giderek zorlanıyor demektir.")
+        scores = Card(tr("Zorlanma notu geçmişi"))
+        hint = QLabel(tr('Son 30 oturum. Not yükseliyorsa bilgisayarın bu oyunda giderek zorlanıyor '
+                         'demektir.'))
         hint.setObjectName("muted")
         hint.setWordWrap(True)
         scores.body.addWidget(hint)
@@ -303,9 +309,10 @@ class GameDialog(QDialog):
             when += f" {session.started_at:%H:%M}"
         line = f"{when}  ·  {stats.format_duration(session.duration_s)}"
         if session.strain_score is None:
-            return f"{line}\nPerformans kaydı yok"
+            return tr('{line}\nPerformans kaydı yok').format(line=line)
         label, _level = report.score_level(session.strain_score)
-        return f"{line}\nZorlanma {session.strain_score} · {label}"
+        return tr("{line}\nZorlanma {score} · {label}").format(
+                line=line, score=session.strain_score, label=label)
 
     def _on_row_changed(self, row: int) -> None:
         if 0 <= row < len(self._sessions):

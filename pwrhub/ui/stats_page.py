@@ -5,10 +5,18 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from pwrhub import stats
 from pwrhub.db import Database
+from pwrhub.i18n import tr
 from pwrhub.ui.charts import BarChart, HBarList
 from pwrhub.ui.widgets import Card, StatTile, tile_row
 
@@ -32,17 +40,18 @@ class StatsPage(QScrollArea):
         layout.setSpacing(14)
 
         # Öne çıkan sayılar
-        self._total = StatTile("Toplam oynama süresi")
-        self._week = StatTile("Bu hafta")
-        self._today = StatTile("Bugün")
-        self._count = StatTile("Oturum sayısı")
+        self._total = StatTile(tr("Toplam oynama süresi"))
+        self._week = StatTile(tr("Bu hafta"))
+        self._today = StatTile(tr("Bugün"))
+        self._count = StatTile(tr("Oturum sayısı"))
         layout.addWidget(tile_row([self._total, self._week, self._today, self._count]))
 
         # Günlük / haftalık grafik
-        chart_card = Card("Oynama süresi")
+        chart_card = Card(tr("Oynama süresi"))
         group = QButtonGroup(self)
-        for text, weekly in ((f"Günlük (son {_DAILY_DAYS} gün)", False),
-                             (f"Haftalık (son {_WEEKLY_WEEKS} hafta)", True)):
+        for text, weekly in ((tr('Günlük (son {DAILY_DAYS} gün)').format(DAILY_DAYS=_DAILY_DAYS), False),
+                             (tr('Haftalık (son {WEEKLY_WEEKS} hafta)').format(
+                                     WEEKLY_WEEKS=_WEEKLY_WEEKS), True)):
             button = QPushButton(text)
             button.setObjectName("segment")
             button.setCheckable(True)
@@ -55,8 +64,8 @@ class StatsPage(QScrollArea):
         layout.addWidget(chart_card)
 
         # En çok oynanan oyunlar
-        top_card = Card("En çok oynanan oyunlar")
-        hint = QLabel("Ayrıntılar ve performans raporları için bir oyuna tıkla.")
+        top_card = Card(tr("En çok oynanan oyunlar"))
+        hint = QLabel(tr("Ayrıntılar ve performans raporları için bir oyuna tıkla."))
         hint.setObjectName("muted")
         top_card.body.addWidget(hint)
         self._top = HBarList()
