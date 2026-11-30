@@ -341,6 +341,51 @@ def test_similar_name_rule():
     assert _similar_name("c:\\g\\witcher3.exe", "The Witcher 3")
     assert not _similar_name("c:\\g\\redkit.exe", "The Witcher 3")
     assert not _similar_name("c:\\g\\server.exe", "Hades")
+    assert _similar_name("c:\\g\\oyundx12.exe", "Oyun")
+    assert not _similar_name("c:\\g\\terrariaserver.exe", "Terraria")
+    assert not _similar_name("c:\\g\\arma3server_x64.exe", "Arma 3")
+    assert not _similar_name("c:\\g\\game.exe", "Endgame")
+    assert _similar_name("/oyunlar/hades/Hades.exe", "Hades")
+
+
+def test_removed_store_game_does_not_hide_manual_copy(db, tmp_path):
+    from pwrhub.library import scan_manual
+
+    root = tmp_path / "steamapps" / "common" / "Hades"
+    exe = make_exe(root / "Hades.exe")
+    db.sync_source(SOURCE_STEAM, [steam("1145360", "Hades", install_dir=str(root))])
+    db.set_removed(db.list_games()[0].id, True)          # Steam kopyası kaldırıldı
+    db.add_manual_path(str(exe), "exe")                  # kullanıcı elle ekledi
+    db.sync_source(SOURCE_STEAM, [steam("1145360", "Hades", install_dir=str(root))])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert [(g.source, g.name) for g in db.list_games()] == [("manual", "Hades")]
+
+
+def test_uninstalled_store_game_returns_to_manual_with_history(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+
+    folder = tmp_path / "Lib" / "Witcher"
+    make_exe(folder / "witcher.exe")
+    db.add_manual_path(str(tmp_path / "Lib"), "folder")
+    gog = Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))
+    db.sync_source(SOURCE_GOG, [gog])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    sid = db.start_session(game.id, datetime(2026, 11, 1, 20, 0))
+    db.touch_session(sid, datetime(2026, 11, 1, 22, 0))
+
+    db.sync_source(SOURCE_GOG, [])                        # GOG Galaxy'den kaldırıldı, dosyalar duruyor
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert game.source == "manual" and game.total_seconds == 7200   # geçmişiyle geri döndü
+
+    db.sync_source(SOURCE_GOG, [gog])                     # yeniden kuruldu
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert game.source == SOURCE_GOG and game.total_seconds == 7200
 
 
 def test_two_launchers_of_same_game_are_merged(db, tmp_path):

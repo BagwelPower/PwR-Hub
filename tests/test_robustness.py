@@ -294,3 +294,16 @@ def test_first_error_right_after_boot_is_shown(monkeypatch):
     monkeypatch.setattr(crash.time, "monotonic", lambda: 5.0)   # bilgisayar 5 sn önce açılmış
     crash._notify("A: 1")
     assert opened == [1]
+
+
+def test_new_backup_survives_clock_going_backwards(tmp_path):
+    import os as _os
+
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path)
+    for day in range(1, 6):
+        made = backup.make_backup(path, date(2026, 11, day))
+        _os.utime(made, (1_700_000_000 + day, 1_700_000_000 + day))   # eski yazılma zamanları
+    fresh = backup.make_backup(path, date(2009, 1, 1))                  # saat sıfırlandı
+    assert fresh.exists() and backup.list_backups(path)[0] == fresh
+    assert len(backup.list_backups(path)) == backup.KEEP

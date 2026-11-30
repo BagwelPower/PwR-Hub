@@ -31,8 +31,14 @@ def backups_dir(db_path: Path) -> Path:
 
 
 def list_backups(db_path: Path) -> list[Path]:
-    """Yedekler, en yeniden en eskiye."""
-    return sorted(backups_dir(db_path).glob(f"{_PREFIX}*.db"), reverse=True)
+    """Yedekler, en yeniden en eskiye (dosyanın yazıldığı ana göre; bilgisayarın
+    saati geri gitse de en yeni yedek hemen silinmez)."""
+    def written(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+    return sorted(backups_dir(db_path).glob(f"{_PREFIX}*.db"), key=lambda p: (written(p), p.name), reverse=True)
 
 
 def make_backup(db_path: Path, today: date | None = None) -> Path | None:
@@ -81,9 +87,8 @@ def backup_if_due(db_path: Path, today: date | None = None) -> bool:
     today = today or date.today()
     if not Path(db_path).exists():
         return False
-    newest = list_backups(db_path)
-    if newest and newest[0].name == f"{_PREFIX}{today.isoformat()}.db":
-        return False
+    if (backups_dir(db_path) / f"{_PREFIX}{today.isoformat()}.db").exists():
+        return False   # bugünün yedeği zaten var
     try:
         return make_backup(db_path, today) is not None
     except (OSError, sqlite3.Error) as exc:

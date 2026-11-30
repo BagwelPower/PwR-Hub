@@ -57,8 +57,8 @@ class CpuTempReader:
 
                 query = _PdhQuery([_ZONE_PRECISE, _ZONE])
                 self._source = lambda: (lambda d: (d.get(_ZONE_PRECISE, []), d.get(_ZONE, [])))(query.read())
-            except Exception as exc:
-                log.info("İşlemci sıcaklığı okunamıyor: %s", exc)
+            except Exception:
+                log.info("İşlemci sıcaklığı okunamıyor: bu bilgisayar Thermal Zone sayacı bildirmiyor.")
 
     @property
     def available(self) -> bool:

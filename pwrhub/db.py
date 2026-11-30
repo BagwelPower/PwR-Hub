@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
-from difflib import SequenceMatcher
 from datetime import datetime
 from pathlib import Path
 
@@ -139,13 +138,33 @@ def _norm(path: str) -> str:
     return os.path.normcase(os.path.normpath(path)).lower() if path else ""
 
 
+# Aynı oyunun farklı başlatıcılarında exe adının sonuna eklenen sözcükler.
+_EXE_SUFFIXES = ("launcher", "win64", "win32", "x64", "x86", "dx11", "dx12", "vulkan", "64", "32")
+
+
 def _similar_name(exe: str, game_name: str) -> bool:
-    """Exe'nin adı oyunun adına benziyor mu? ("Oyun.exe" ~ "Oyun"; "REDkit.exe" !~ "The Witcher 3")"""
-    stem = re.sub(r"[^a-z0-9]", "", os.path.splitext(os.path.basename(exe))[0].lower())
+    """Exe'nin adı oyunun kendi adı mı?
+
+    "Hades.exe" ~ "Hades", "Witcher3.exe" ~ "The Witcher 3", "OyunDX12.exe" ~
+    "Oyun"; ama "TerrariaServer.exe" !~ "Terraria", "REDkit.exe" !~ "The Witcher 3",
+    "Game.exe" !~ "Endgame". Bulanık benzerlik kullanılmaz: sunucu, editör gibi
+    araçlar oyunun kendisi sanılmasın.
+    """
+    filename = re.split(r"[\\/]", exe)[-1]   # her iki ayraç da (Windows yolları her ortamda)
+    stem = re.sub(r"[^a-z0-9]", "", os.path.splitext(filename)[0].lower())
     name = re.sub(r"[^a-z0-9]", "", game_name.lower())
-    if not stem or not name:
+    changed = True
+    while changed:   # bilinen ekleri sondan at (ör. "oyundx12" -> "oyun")
+        changed = False
+        for suffix in _EXE_SUFFIXES:
+            if stem.endswith(suffix) and len(stem) > len(suffix) + 2:
+                stem, changed = stem[: -len(suffix)], True
+    if len(stem) < 3 or not name:
         return False
-    return stem in name or name in stem or SequenceMatcher(None, stem, name).ratio() >= 0.6
+    if stem == name:
+        return True
+    # Oyun adının başında "the" gibi sözcükler olabilir: "witcher3" ~ "thewitcher3".
+    return name.endswith(stem) and len(stem) >= 0.7 * len(name)
 
 
 def _matches(manual_dir: str, manual_exe: str, manual_is_exe: bool,
@@ -303,7 +322,7 @@ class Database:
             (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"])
             for row in self.conn.execute(
                 "SELECT install_dir, exe_path, name FROM games WHERE source != ? AND installed = 1 "
-                "AND install_dir != ''", (SOURCE_MANUAL,))
+                "AND removed = 0 AND install_dir != ''", (SOURCE_MANUAL,))
         ]
 
     def _merge_manual_rows(self, source: str, games: list[Game]) -> None:
@@ -332,8 +351,14 @@ class Database:
             row["source_id"]: row["id"]
             for row in self.conn.execute("SELECT id, source_id FROM games WHERE source = ?", (source,))
         }
+        removed = {
+            row["source_id"]
+            for row in self.conn.execute("SELECT source_id FROM games WHERE source = ? AND removed = 1", (source,))
+        }
         used: set[int] = set()
         for g in games:
+            if g.source_id in removed:
+                continue   # kullanıcı bu mağaza oyununu kütüphaneden kaldırmış: elle eklenene dokunma
             store_dir, store_exe = _norm(g.install_dir), _norm(g.exe_path)
             matching = [
                 r for r in rows if r["id"] not in used and _matches(
@@ -355,6 +380,34 @@ class Database:
             for row in matching:
                 self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (target, row["id"]))
 
+    def _return_orphans_to_manual(self, games: list[Game]) -> None:
+        """Birleştirmenin tersi: mağazadan kalkmış (installed = 0) bir oyun, hâlâ
+        elle eklenmiş bir girişle aynıysa satır geçmişiyle birlikte elle
+        eklenmiş girişe geri döner. Böylece oyun mağazadan kaldırılıp dosyaları
+        kalsa bile oynama geçmişi görünmeye devam eder."""
+        orphans = self.conn.execute(
+            "SELECT id, install_dir, exe_path, name FROM games WHERE source != ? AND installed = 0 "
+            "AND removed = 0 AND install_dir != ''", (SOURCE_MANUAL,)).fetchall()
+        if not orphans:
+            return
+        manual_ids = {
+            row["source_id"]
+            for row in self.conn.execute("SELECT source_id FROM games WHERE source = ?", (SOURCE_MANUAL,))
+        }
+        taken: set[int] = set()
+        for g in games:
+            if g.source_id in manual_ids:
+                continue
+            folder, exe = _norm(g.install_dir), _norm(g.exe_path)
+            is_exe = g.source_id == exe
+            for row in orphans:
+                if row["id"] not in taken and _matches(folder, exe, is_exe, _norm(row["install_dir"]),
+                                                       _norm(row["exe_path"]), row["name"]):
+                    self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
+                                      (SOURCE_MANUAL, g.source_id, row["id"]))
+                    taken.add(row["id"])
+                    break
+
     def sync_manual(self, games: list[Game]) -> None:
         """Elle eklenen oyunları işler; Steam/Epic'te zaten olanları atlar.
 
@@ -370,6 +423,8 @@ class Database:
             if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
                 continue
             unique.setdefault(g.source_id, g)
+        with self.conn:
+            self._return_orphans_to_manual(list(unique.values()))
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 
     def set_hidden(self, game_id: int, hidden: bool) -> None:
