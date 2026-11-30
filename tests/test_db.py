@@ -1,4 +1,5 @@
 import pytest
+import os
 
 from pwrhub.db import Database
 from pwrhub.library import refresh_library
@@ -341,3 +342,28 @@ def test_similar_name_rule():
     assert _similar_name("c:\\g\\witcher3.exe", "The Witcher 3")
     assert not _similar_name("c:\\g\\redkit.exe", "The Witcher 3")
     assert not _similar_name("c:\\g\\server.exe", "Hades")
+
+
+def test_second_root_launcher_stays_visible_after_adoption(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_EPIC
+
+    root = tmp_path / "Epic" / "Oyun"
+    main_exe = make_exe(root / "Oyun.exe")
+    dx12 = make_exe(root / "OyunDX12.exe")
+    shipping = make_exe(root / "Oyun" / "Binaries" / "Win64" / "Oyun-Win64-Shipping.exe")
+    db.add_manual_path(str(main_exe), "exe")
+    db.add_manual_path(str(dx12), "exe")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    for hour, game in zip((18, 20), sorted(db.list_games(), key=lambda g: g.exe_path)):
+        sid = db.start_session(game.id, datetime(2026, 11, 1, hour, 0))
+        db.touch_session(sid, datetime(2026, 11, 1, hour, 30))
+    db.sync_source(SOURCE_EPIC, [Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun", install_dir=str(root),
+                                      exe_path=str(shipping))])
+    for _ in range(2):                                   # ikinci tarama da yinelenen kayıt üretmesin
+        db.sync_manual(scan_manual(db.list_manual_paths()))
+    games = sorted((g.source, os.path.basename(g.exe_path), g.session_count) for g in db.list_games())
+    assert len(games) == 2 and games[0][0] == "epic" and games[0][2] == 1
+    assert games[1][0] == "manual" and games[1][2] == 1          # diğer başlatıcı ve geçmişi görünür

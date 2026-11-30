@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton  # noqa: E402
 
 from pwrhub import launcher  # noqa: E402
 from pwrhub.db import Database  # noqa: E402
@@ -567,3 +567,43 @@ def test_hardware_names_are_escaped(window, monkeypatch):
     page = window._optimize
     page._show_sysinfo(sysinfo.SystemInfo(cpu="X", gpus=[sysinfo.Gpu("AMD Radeon R7 & R5 <Series>")]))
     assert "AMD Radeon R7 &amp; R5 &lt;Series&gt;" in page._info.text()
+
+
+def test_break_marks_pruned_only_for_finished_sessions(window):
+    from pwrhub import reminder
+
+    window._db.set_setting(reminder.KEY, "60")
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    start = datetime(2026, 11, 20, 20, 0)
+    sid = window._db.start_session(hades.id, start)
+    window._db.touch_session(sid, start + timedelta(minutes=1))
+    window._running.add(hades.id)
+    window.check_breaks(start + timedelta(minutes=61))
+    window._breaks.update({1000 + i: 60 for i in range(60)})     # eski, bitmiş oturumlar
+    window._status.setText("")
+    window.check_breaks(start + timedelta(minutes=70))
+    assert window._breaks == {sid: 60} and window._status.text() == ""   # devam eden korunur, tekrar yok
+
+
+def test_renaming_updates_open_game_page(window, monkeypatch):
+    from pwrhub.ui import main_window
+
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    window._open_game(hades)
+    dialog = window._dialogs[-1]
+    monkeypatch.setattr(main_window.GameOptionsDialog, "exec", lambda self: 1)
+    monkeypatch.setattr(main_window.GameOptionsDialog, "save_to",
+                        lambda self, db: db.rename_game(self.game.id, "Hades I"))
+    window._open_options(hades)
+    assert dialog._title.text() == "Hades I" and dialog.windowTitle() == "Hades I"
+    dialog.close()
+
+
+def test_options_dialog_explains_unused_manual_settings(window):
+    from pwrhub.ui.library_dialogs import GameOptionsDialog
+
+    game = Game(id=5, source="steam", source_id="5", name="Oyun", original_name="Oyun",
+                launch_uri="steam://rungameid/5", custom_args="-windowed", run_as_admin=True)
+    dialog = GameOptionsDialog(game)
+    texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
+    assert "artık kullanılmıyor" in texts and '"-windowed"' in texts and "yönetici" in texts

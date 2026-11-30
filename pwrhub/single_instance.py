@@ -49,6 +49,16 @@ def send_to_running(message: str = SHOW, timeout_ms: int = 800) -> bool:
     socket.connectToServer(channel_name())
     if not socket.waitForConnected(timeout_ms):
         return False
+    if sys.platform == "win32":
+        # Windows arka plandaki bir programın kendini öne getirmesini engeller.
+        # Kullanıcının az önce açtığı bu süreç ön plandadır; bu hakkı çalışan
+        # kopyaya devreder (ASFW_ANY). Yoksa pencere yalnızca görev çubuğunda yanıp söner.
+        try:
+            import ctypes
+
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        except (AttributeError, OSError):
+            pass
     socket.write(message.encode("utf-8"))
     socket.flush()
     socket.waitForBytesWritten(timeout_ms)

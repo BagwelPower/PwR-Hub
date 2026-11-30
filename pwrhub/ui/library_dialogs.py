@@ -223,6 +223,12 @@ class GameOptionsDialog(QDialog):
             layout.addWidget(note(
                 f"Bu oyun {game.source_label} üzerinden başlatılıyor. Başlatma seçeneklerini "
                 f"{game.source_label} içindeki oyun özelliklerinden değiştirebilirsin."))
+            if game.custom_args or game.run_as_admin:
+                old = ", ".join(filter(None, [game.custom_args and f"\"{game.custom_args}\"",
+                                              game.run_as_admin and "yönetici olarak çalıştırma"]))
+                layout.addWidget(note(
+                    f"Bu oyunu daha önce elle eklediğinde girdiğin ayarlar ({old}) artık "
+                    f"kullanılmıyor; gerekirse {game.source_label}'da aynısını ayarla."))
 
         self.game_mode = QCheckBox("Oyun Modu açıksa bu oyunda uygula")
         self.game_mode.setChecked(game.use_game_mode)

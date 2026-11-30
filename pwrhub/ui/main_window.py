@@ -583,25 +583,29 @@ class MainWindow(QMainWindow):
         if not every:
             return
         now = now or datetime.now()
+        active_sessions: set[int] = set()
         for game_id in list(self._running):
             session = self._db.last_session(game_id)
             game = self._db.get_game(game_id)
             if session is None or game is None:
                 continue
             elapsed = (now - session.started_at).total_seconds() / 60
+            active_sessions.add(session.id)
             # Oturuma göre tutulur: oyun çöküp hemen yeniden açılırsa oturum
             # devam eder ve aynı hatırlatma tekrar gönderilmez.
             mark = reminder.due(elapsed, every, self._breaks.get(session.id, 0))
             if mark is None:
                 continue
-            if len(self._breaks) > 50:
-                self._breaks.clear()
             self._breaks[session.id] = mark
             title, text = reminder.message(game.name, elapsed)
             if self._tray is not None:
                 self._tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Information, 10_000)
             else:
                 self._flash_status(f"{title}. {text}", 15_000)
+        # Kayıtlar birikince bitmiş oturumlarınkini bırak. Her dakika silinmez: oyun
+        # çöküp hemen yeniden açılırsa oturum devam eder ve kayıt gerekir.
+        if len(self._breaks) > 50:
+            self._breaks = {sid: mark for sid, mark in self._breaks.items() if sid in active_sessions}
 
     def _on_session_ended(self, game_id: int, session_id: int) -> None:
         self._running.discard(game_id)
@@ -657,11 +661,11 @@ class MainWindow(QMainWindow):
             self._empty_text.setText("Farklı bir ad yazmayı dene.")
         elif self._scan_thread is not None:
             self._empty_title.setText("Oyunların aranıyor…")
-            self._empty_text.setText("Steam ve Epic Games kütüphanelerine bakılıyor.")
+            self._empty_text.setText("Steam, Epic Games, GOG ve Ubisoft Connect kütüphanelerine bakılıyor.")
         else:
             self._empty_title.setText("Henüz oyun bulunamadı")
             self._empty_text.setText(
-                "Steam ve Epic Games oyunları kendiliğinden bulunur.\n"
+                "Steam, Epic Games, GOG ve Ubisoft Connect oyunları kendiliğinden bulunur.\n"
                 "Başka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin."
             )
         self._empty_add.setVisible(not searching and self._scan_thread is None)
@@ -751,6 +755,9 @@ class MainWindow(QMainWindow):
         if dialog.exec() != GameOptionsDialog.DialogCode.Accepted:
             return
         dialog.save_to(self._db)
+        renamed = self._db.get_game(game.id)
+        for open_dialog in self._dialogs:   # açık oyun sayfasının başlığı da güncellensin
+            open_dialog.set_game_name(game.id, renamed.name)
         self._covers.clear()   # kapaksız oyunların kartında ad yazıyor
         self._library_changed()
         self._flash_status(f"{self._db.get_game(game.id).name} ayarları kaydedildi.")
@@ -855,13 +862,11 @@ class MainWindow(QMainWindow):
                     "bu simgeye sağ tıklayıp Çıkış'ı seç.",
                 )
             return
-        # Tarama sürüyorsa bitmesini bekle; yarım yazılmış kayıt kalmasın.
         # Tarama sürüyorsa kısa bir süre bitmesini bekle (yarım yazma kalmasın).
         # Bitmezse beklemeyiz: arka plan işi süreçle birlikte güvenle sonlanır.
         if self._scan_thread is not None:
             self._scan_thread.wait(3000)
         # İzlemeyi durdur; süren oturum varsa son hâliyle kaydedilir.
-
         if self._monitor is not None:
             self._monitor.stop()
             self._monitor.wait(5000)

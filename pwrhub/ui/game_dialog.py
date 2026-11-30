@@ -185,9 +185,9 @@ class GameDialog(QDialog):
         layout.setSpacing(14)
 
         header = QHBoxLayout()
-        title = QLabel(game.name)
-        title.setObjectName("title")
-        header.addWidget(title, 1)
+        self._title = QLabel(game.name)
+        self._title.setObjectName("title")
+        header.addWidget(self._title, 1)
         for text, signal, primary in (("Klasörü aç", self.folderRequested, False),
                                       ("Oyun ayarları…", self.optionsRequested, False),
                                       ("▶  Oyna", self.playRequested, True)):
@@ -247,6 +247,12 @@ class GameDialog(QDialog):
             self._list.setCurrentRow(row)
         else:
             self._report.show_session(db, game, None)
+
+    def set_game_name(self, game_id: int, name: str) -> None:
+        """Oyun yeniden adlandırıldıysa başlığı günceller (başka oyunsa yok sayar)."""
+        if game_id == self._game.id:
+            self._title.setText(name)
+            self.setWindowTitle(name)
 
     def _build_overview(self) -> QWidget:
         page = QWidget()

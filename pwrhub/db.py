@@ -71,6 +71,12 @@ CREATE TABLE IF NOT EXISTS samples (
 );
 CREATE INDEX IF NOT EXISTS idx_samples_session ON samples (session_id, ts);
 
+-- Bir mağaza oyununa taşınmış elle eklenmiş girişler (kaynak kimlikleri).
+-- Elle eklenen yol taranınca bu girişler yeniden oluşturulmaz.
+CREATE TABLE IF NOT EXISTS adopted_manual (
+    source_id TEXT PRIMARY KEY
+);
+
 -- Kullanıcı ayarları (anahtar -> değer).
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
@@ -354,6 +360,8 @@ class Database:
             candidates = [keep, *others]
             self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
                               (source, g.source_id, keep["id"]))
+            self.conn.execute("INSERT OR IGNORE INTO adopted_manual (source_id) VALUES (?)",
+                              (keep["source_id"],))
             for other in others:   # aynı oyunun diğer elle eklenmiş kopyaları
                 self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (keep["id"], other["id"]))
             taken.update(r["id"] for r in candidates)
@@ -366,12 +374,17 @@ class Database:
         görünmesin diye kurulum klasörü çakışanlar elenir.
         """
         stores = self._store_games()
+        adopted = {row["source_id"] for row in self.conn.execute("SELECT source_id FROM adopted_manual")}
         unique: dict[str, Game] = {}
         for g in games:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
             is_exe = g.source_id == exe
-            if not any(_same_game(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
-                unique.setdefault(g.source_id, g)
+            # Kesin aynı olanlar ve bir mağaza oyununa taşınmış olan atlanır; yalnızca
+            # "muhtemelen aynı" olan diğer girişler (ör. ikinci bir başlatıcı) görünür kalır.
+            if g.source_id in adopted or any(
+                    _same_game(folder, exe, is_exe, s_dir, s_exe, s_name) == 2 for s_dir, s_exe, s_name in stores):
+                continue
+            unique.setdefault(g.source_id, g)
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 
     def set_hidden(self, game_id: int, hidden: bool) -> None:
