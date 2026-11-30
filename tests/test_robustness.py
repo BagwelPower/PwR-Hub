@@ -323,3 +323,17 @@ def _raise_and_catch():
         {}["x"]
     except KeyError:
         return sys.exc_info()
+
+
+def test_thread_systemexit_is_not_an_error(monkeypatch, caplog):
+    import threading
+
+    from pwrhub import crash
+
+    shown = []
+    monkeypatch.setattr(crash, "_report", lambda text: shown.append(text))
+    crash.install()
+    worker = threading.Thread(target=lambda: (_ for _ in ()).throw(SystemExit(0)), name="cikis")
+    worker.start()
+    worker.join()
+    assert shown == [] and "İş parçacığında" not in caplog.text

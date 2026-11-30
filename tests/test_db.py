@@ -351,20 +351,31 @@ def test_similar_name_rule():
     assert not _similar_name("c:\\g\\doom.exe", "DOOM Eternal")
 
 
-def test_removed_store_game_does_not_hide_manual_copy(db, tmp_path):
+def test_readding_removed_store_game_brings_it_back(db, tmp_path):
+    from datetime import datetime
+
     from pwrhub.library import scan_manual
 
     root = tmp_path / "steamapps" / "common" / "Hades"
     exe = make_exe(root / "Hades.exe")
     db.sync_source(SOURCE_STEAM, [steam("1145360", "Hades", install_dir=str(root))])
-    db.set_removed(db.list_games()[0].id, True)          # Steam kopyası kaldırıldı
-    db.add_manual_path(str(exe), "exe")                  # kullanıcı elle ekledi
+    hades = db.list_games()[0]
+    sid = db.start_session(hades.id, datetime(2026, 11, 1, 20, 0))
+    db.touch_session(sid, datetime(2026, 11, 1, 21, 0))
+    db.set_removed(hades.id, True)                           # Steam kopyası kaldırıldı
+    db.sync_source(SOURCE_STEAM, [steam("1145360", "Hades", install_dir=str(root))])
+    assert db.list_games() == []                             # kaldırma kalıcı
+
+    db.add_manual_path(str(exe), "exe")                      # kullanıcı oyunu bilerek yeniden ekledi
+    db.restore_manual_under(str(exe))
     db.sync_source(SOURCE_STEAM, [steam("1145360", "Hades", install_dir=str(root))])
     db.sync_manual(scan_manual(db.list_manual_paths()))
-    assert [(g.source, g.name) for g in db.list_games()] == [("manual", "Hades")]
+    [game] = db.list_games()
+    assert (game.source, game.total_seconds) == ("steam", 3600)   # geçmişiyle geri geldi, kopya yok
 
 
-def test_uninstalled_store_game_returns_to_manual_with_history(db, tmp_path):
+
+def test_store_identity_survives_uninstall_and_reinstall_elsewhere(db, tmp_path):
     from datetime import datetime
 
     from pwrhub.library import scan_manual
@@ -373,22 +384,24 @@ def test_uninstalled_store_game_returns_to_manual_with_history(db, tmp_path):
     folder = tmp_path / "Lib" / "Witcher"
     make_exe(folder / "witcher.exe")
     db.add_manual_path(str(tmp_path / "Lib"), "folder")
-    gog = Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))
-    db.sync_source(SOURCE_GOG, [gog])
+    db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))])
     db.sync_manual(scan_manual(db.list_manual_paths()))
     [game] = db.list_games()
     sid = db.start_session(game.id, datetime(2026, 11, 1, 20, 0))
     db.touch_session(sid, datetime(2026, 11, 1, 22, 0))
 
-    db.sync_source(SOURCE_GOG, [])                        # GOG Galaxy'den kaldırıldı, dosyalar duruyor
+    db.sync_source(SOURCE_GOG, [])                           # GOG'dan kaldırıldı, dosyalar duruyor
     db.sync_manual(scan_manual(db.list_manual_paths()))
-    [game] = db.list_games()
-    assert game.source == "manual" and game.total_seconds == 7200   # geçmişiyle geri döndü
+    assert [(g.source, g.total_seconds) for g in db.list_games()] == [("manual", 0)]   # dosyalar duruyor
 
-    db.sync_source(SOURCE_GOG, [gog])                     # yeniden kuruldu
+    elsewhere = tmp_path / "Yeni" / "Witcher"                # başka klasöre yeniden kuruldu
+    make_exe(elsewhere / "witcher.exe")
+    db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="1", name="The Witcher",
+                                     install_dir=str(elsewhere))])
     db.sync_manual(scan_manual(db.list_manual_paths()))
-    [game] = db.list_games()
-    assert game.source == SOURCE_GOG and game.total_seconds == 7200
+    games = sorted((g.source, g.total_seconds) for g in db.list_games())
+    assert ("gog", 7200) in games                            # geçmiş GOG kaydıyla geri geldi
+
 
 
 def test_two_launchers_of_same_game_are_merged(db, tmp_path):

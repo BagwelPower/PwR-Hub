@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import time
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
@@ -77,6 +78,7 @@ class OptimizePage(QScrollArea):
         layout.addWidget(self._info_card)
         self._sysinfo = None
         self._info_thread = None
+        self._info_time = 0.0   # son okumanın zamanı (monotonic)
 
         # Arka plan programları
         programs = Card("Arka planda en çok kaynak kullanan programlar")
@@ -145,7 +147,8 @@ class OptimizePage(QScrollArea):
         if self._scanner is None:
             self._scanner = ProcessScanner()
             self._system = SystemReader()
-        if self._sysinfo is None and self._info_thread is None:
+        stale = time.monotonic() - self._info_time > 300   # disk doluluğu zamanla değişir
+        if (self._sysinfo is None or stale) and self._info_thread is None:
             # Diskler yavaş yanıt verebilir; arayüz beklemesin.
             self._info_thread = BackgroundJob(sysinfo.collect, "sistem-bilgisi", self)
             self._info_thread.done.connect(self._on_sysinfo)
@@ -162,6 +165,7 @@ class OptimizePage(QScrollArea):
             self._info_thread.deleteLater()
         self._info_thread = None
         self._sysinfo = info or sysinfo.SystemInfo()
+        self._info_time = time.monotonic()
         self._show_sysinfo(self._sysinfo)
 
     def wait_for_info(self, msec: int = 5000) -> None:

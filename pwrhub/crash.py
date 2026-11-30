@@ -96,6 +96,8 @@ def _safe_notify(text: str) -> None:
 def install() -> None:
     sys.excepthook = handle
     def thread_hook(args) -> None:
+        if args.exc_type is SystemExit:
+            return   # iş parçacığının normal sonlanması
         log.critical("İş parçacığında beklenmeyen hata (%s)", args.thread.name if args.thread else "?",
                      exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
         _report(f"{args.exc_type.__name__}: {args.exc_value}")

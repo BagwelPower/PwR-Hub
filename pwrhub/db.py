@@ -326,13 +326,14 @@ class Database:
                      g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
                 )
 
-    def _store_games(self) -> list[tuple[str, str, str, bool]]:
-        """Kurulu mağaza oyunlarının (klasör, exe, ad, kaldırıldı mı) bilgileri (yollar _norm'lanmış)."""
+    def _store_games(self) -> list[tuple[str, str, str]]:
+        """Elle eklenmiş kopyası gizlenecek mağaza oyunları: kurulu olanlar ve
+        kütüphaneden kaldırılmış olanlar (kaldırma kalıcı olsun). (klasör, exe, ad)"""
         return [
-            (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"], bool(row["removed"]))
+            (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"])
             for row in self.conn.execute(
-                "SELECT install_dir, exe_path, name, removed FROM games WHERE source != ? AND installed = 1 "
-                "AND install_dir != ''", (SOURCE_MANUAL,))
+                "SELECT install_dir, exe_path, name FROM games WHERE source != ? "
+                "AND (installed = 1 OR removed = 1) AND install_dir != ''", (SOURCE_MANUAL,))
         ]
 
     def _merge_manual_rows(self, source: str, games: list[Game]) -> None:
@@ -399,39 +400,15 @@ class Database:
                         custom_cover = CASE WHEN custom_cover = '' THEN
                             (SELECT custom_cover FROM games WHERE id = :src) ELSE custom_cover END,
                         last_launched_at = MAX(last_launched_at,
-                            (SELECT last_launched_at FROM games WHERE id = :src))
+                            (SELECT last_launched_at FROM games WHERE id = :src)),
+                        custom_args = CASE WHEN custom_args = '' THEN
+                            (SELECT custom_args FROM games WHERE id = :src) ELSE custom_args END,
+                        run_as_admin = MAX(run_as_admin, (SELECT run_as_admin FROM games WHERE id = :src)),
+                        use_game_mode = MIN(use_game_mode, (SELECT use_game_mode FROM games WHERE id = :src))
                     WHERE id = :dst
                     """,
                     {"src": row["id"], "dst": target},
                 )
-
-    def _return_orphans_to_manual(self, games: list[Game]) -> None:
-        """Birleştirmenin tersi: mağazadan kalkmış (installed = 0) bir oyun, hâlâ
-        elle eklenmiş bir girişle aynıysa satır geçmişiyle birlikte elle
-        eklenmiş girişe geri döner. Böylece oyun mağazadan kaldırılıp dosyaları
-        kalsa bile oynama geçmişi görünmeye devam eder."""
-        orphans = self.conn.execute(
-            "SELECT id, install_dir, exe_path, name FROM games WHERE source != ? AND installed = 0 "
-            "AND removed = 0 AND install_dir != ''", (SOURCE_MANUAL,)).fetchall()
-        if not orphans:
-            return
-        manual_ids = {
-            row["source_id"]
-            for row in self.conn.execute("SELECT source_id FROM games WHERE source = ?", (SOURCE_MANUAL,))
-        }
-        taken: set[int] = set()
-        for g in games:
-            if g.source_id in manual_ids:
-                continue
-            folder, exe = _norm(g.install_dir), _norm(g.exe_path)
-            is_exe = g.source_id == exe
-            for row in orphans:
-                if row["id"] not in taken and _matches(folder, exe, is_exe, _norm(row["install_dir"]),
-                                                       _norm(row["exe_path"]), row["name"]):
-                    self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
-                                      (SOURCE_MANUAL, g.source_id, row["id"]))
-                    taken.add(row["id"])
-                    break
 
     def sync_manual(self, games: list[Game]) -> None:
         """Elle eklenen oyunları işler; Steam/Epic'te zaten olanları atlar.
@@ -444,16 +421,12 @@ class Database:
         for g in games:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
             is_exe = g.source_id == exe
-            # Bir mağaza oyunuyla aynı olan giriş gösterilmez (geçmişi o oyuna taşındı).
-            # Mağaza oyunu kütüphaneden kaldırılmışsa: klasör taramasından gelen
-            # giriş de gizli kalır (kaldırma kalıcı olsun); ama kullanıcı o .exe'yi
-            # sonradan bilerek tek başına eklediyse gösterilir.
-            if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) and not (removed and is_exe)
-                   for s_dir, s_exe, s_name, removed in stores):
+            # Bir mağaza oyunuyla aynı olan giriş gösterilmez: oyun o mağazanın
+            # kaydıyla görünür (geçmişi oraya taşındı) ya da kullanıcı onu
+            # kütüphaneden kaldırdı (kaldırma kalıcı olsun).
+            if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
                 continue
             unique.setdefault(g.source_id, g)
-        with self.conn:
-            self._return_orphans_to_manual(list(unique.values()))
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 
     def set_hidden(self, game_id: int, hidden: bool) -> None:
@@ -478,14 +451,24 @@ class Database:
                 self.conn.execute("DELETE FROM sessions WHERE game_id = ?", (game_id,))
 
     def restore_manual_under(self, path: str) -> None:
-        """Kullanıcı bir klasörü ya da .exe'yi yeniden eklediğinde, oradaki daha
-        önce kaldırılmış oyunları kütüphaneye geri getirir."""
+        """Kullanıcı bir klasörü ya da .exe'yi bilerek yeniden eklediğinde, oradaki
+        daha önce kaldırılmış oyunları (elle eklenmiş ya da mağaza) kütüphaneye
+        geri getirir; mağaza oyunu geçmişiyle birlikte döner."""
         base = _norm(path)
+        inside = base.rstrip(os.sep) + os.sep + "%"
         with self.conn:
             self.conn.execute(
                 "UPDATE games SET removed = 0 WHERE source = ? AND (source_id = ? OR source_id LIKE ?)",
-                (SOURCE_MANUAL, base, base.rstrip(os.sep) + os.sep + "%"),
+                (SOURCE_MANUAL, base, inside),
             )
+            for row in self.conn.execute(
+                    "SELECT id, install_dir, exe_path, name FROM games WHERE source != ? AND removed = 1",
+                    (SOURCE_MANUAL,)).fetchall():
+                store_dir = _norm(row["install_dir"])
+                if (store_dir == base or store_dir.startswith(inside[:-1])
+                        or _matches(os.path.dirname(base), base, True, store_dir, _norm(row["exe_path"]),
+                                    row["name"])):
+                    self.conn.execute("UPDATE games SET removed = 0 WHERE id = ?", (row["id"],))
 
     def set_launch_options(self, game_id: int, custom_args: str, run_as_admin: bool,
                            use_game_mode: bool) -> None:
