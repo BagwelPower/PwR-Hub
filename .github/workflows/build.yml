@@ -43,7 +43,8 @@ jobs:
           Get-Content pwrhub\tools\PresentMon-LICENSE.txt -TotalCount 3
 
       - name: Testler
-        run: python -m pytest
+        timeout-minutes: 15
+        run: python -m pytest -v --durations=10
         env:
           QT_QPA_PLATFORM: offscreen
 

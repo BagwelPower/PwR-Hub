@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = ["PySide6-Essentials>=6.6", "psutil>=5.9"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-timeout>=2.3"]
 
 [project.gui-scripts]
 pwrhub = "pwrhub.app:main"
@@ -25,3 +25,5 @@ pwrhub = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Takılan bir test bütün derlemeyi bekletmesin; adıyla birlikte hata versin.
+timeout = 120
