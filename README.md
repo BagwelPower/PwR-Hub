@@ -26,6 +26,8 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 | ![Performans raporu](docs/screenshots/performans-raporu.png) | ![Optimizasyon](docs/screenshots/optimizasyon.png) |
 | **Oyun sayfası: genel bakış** | **Ayarlar** |
 | ![Oyun sayfası](docs/screenshots/genel-bakis.png) | ![Ayarlar](docs/screenshots/ayarlar.png) |
+| **Oyun ayarları** | |
+| ![Oyun ayarları](docs/screenshots/oyun-ayarlari.png) | |
 
 > Görüntüler örnek (uydurma) oyun adları ve verilerle alınmıştır. Kendi
 > görüntülerini `docs/screenshots/` klasörüne koyup burayı güncelleyebilirsin.
@@ -34,15 +36,20 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 
 ### Oyun kütüphanesi
 
-- Steam kütüphanesini kendiliğinden bulur (birden fazla diskteki kütüphaneler dahil).
-- Epic Games Launcher ile kurulan oyunları bulur.
+- Oyunları kendiliğinden bulur: **Steam** (birden fazla diskteki kütüphaneler
+  dahil), **Epic Games**, **GOG Galaxy** ve **Ubisoft Connect**.
 - Elle eklediğin klasörlerdeki oyunları ya da tek tek seçtiğin `.exe` dosyalarını ekler.
-- Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir.
+  Önce elle eklediğin bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
+- Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir; kart boyutu
+  Küçük / Orta / Büyük seçilebilir (`Ctrl+artı` / `Ctrl+eksi`).
 - Arama (Türkçe harflere duyarlı) ve sıralama: ada göre, son oynanan, en çok oynanan, son eklenen, kaynağa göre.
-- Filtreler: Tümü, Favoriler, Steam, Epic Games, Elle eklenen.
-- Karta tıklayınca oyunu başlatır.
-- Sağ tık menüsü: istatistikler, oyun klasörünü aç, favorilere ekle, yeniden adlandır,
-  kendi kapak resmini seç, kütüphaneden kaldır.
+- Filtreler: Tümü, Favoriler ve her mağaza.
+- Karta tıklayınca oyunu başlatır; tepsi simgesinin menüsünden son oynanan 5 oyun tek tıkla açılır.
+- **Oyun ayarları** (sağ tık → *Oyun ayarları…* ya da `F2`): ad, ek başlatma
+  bağımsız değişkenleri (ör. `-windowed`), yönetici olarak çalıştırma ve o oyunda
+  Oyun Modu kullanılıp kullanılmayacağı.
+- Sağ tık menüsü: oyna, istatistikler, oyun klasörünü aç, favorilere ekle,
+  oyun ayarları, kendi kapak resmini seç, kütüphaneden kaldır.
 - **Kütüphaneden kaldırma:** oyun bilgisayarından silinmez, yalnızca listeden
   çıkar ve artık izlenmez. İstersen oynama geçmişi de silinir. Kaldırılan
   oyunlar **⋯ → Kaldırılan oyunlar** bölümünden geri getirilir.
@@ -70,11 +77,18 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
   **İstatistikler ve performans**, ya da İstatistikler sayfasında oyuna tıkla).
 - Tek çekirdek darboğazını yakalar: toplam işlemci kullanımı düşük görünse
   bile tek bir çekirdek sınırdaysa bunu raporlar.
+- Oturumu aynı oyunun önceki oturumlarıyla karşılaştırır ("bu oturum
+  ortalamandan belirgin şekilde daha zorlu geçti").
+- **Raporu kopyala** düğmesiyle rapor düz metin olarak panoya alınır (forumda ya
+  da Discord'da yardım istemek için).
+- Deneysel olarak **işlemci sıcaklığı** da kaydedilir (aşağıda *Bilinen sınırlar*).
 
 ### Optimizasyon
 
-- **Anlık kullanım:** işlemci, bellek, disk, ekran kartı, ekran kartı belleği
-  (VRAM) ve ekran kartı sıcaklığı.
+- **Anlık kullanım:** işlemci, işlemci sıcaklığı, bellek, disk, ekran kartı,
+  ekran kartı belleği (VRAM) ve ekran kartı sıcaklığı.
+- **Bilgisayarın:** işlemci modeli ve çekirdek sayısı, bellek, ekran kartları,
+  Windows sürümü ve disklerin doluluğu; disk dolmaya yaklaşınca uyarı.
 - **Arka plan programları:** en çok kaynak kullanan programları gösterir;
   istediğini tek tıkla (onay sorarak) kapatabilirsin. Hiçbir program
   kendiliğinden kapatılmaz ve Windows'un kendi programları kapatılamaz.
@@ -83,6 +97,7 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
   - oyuna işlemci önceliği verir,
   - tarayıcı ve dosya eşitleme programlarının önceliğini düşürür (kapatmaz),
   - Windows güç planını "Yüksek performans" yapar.
+  - İstemediğin oyunlarda kapatılabilir (*Oyun ayarları*).
 
 Oyun Modu oyun dosyalarına, oyunların grafik ayarlarına ve ekran kartı
 ayarlarına dokunmaz. Sihirli bir FPS artışı vaat etmez; arka planda çok
@@ -99,7 +114,12 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 ### Ayarlar ve veriler
 
 - **⋯ → Ayarlar** penceresinde: Windows ile başlatma, arka planda çalışma, oyun
-  sonu raporu, güncelleme bildirimi.
+  sonu raporu, güncelleme bildirimi ve **mola hatırlatıcısı** (uzun oturumlarda
+  1 / 1,5 / 2 / 3 saatte bir bildirim; varsayılan kapalı).
+- Veritabanının **her gün yedeği** alınır (son 5 gün saklanır). Dosya bozulursa
+  PwR Hub en yeni sağlam yedekten kendiliğinden devam eder.
+- Beklenmeyen bir hata olursa uygulama kapanmaz; ne olduğunu anlatan bir pencere
+  gösterir ve ayrıntıyı günlük dosyasına yazar.
 - Oynama geçmişini **CSV** olarak dışa aktarma (Excel'de doğrudan açılır).
 - Eski oturumların ayrıntılı performans ölçümlerini silerek yer açma; oynama
   süreleri ve zorlanma notları korunur.
@@ -108,18 +128,23 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 
 ## Kurulum
 
-### Kolay yol: PwRHub.exe
+[Releases](https://github.com/BagwelPower/PwR-Hub/releases/latest) sayfasında iki dosya var:
 
-[Releases](https://github.com/BagwelPower/PwR-Hub/releases/latest) sayfasından
-`PwRHub.exe` dosyasını indir. Tek dosyadır; kurulum gerektirmez, Python
-gerektirmez. İstediğin bir klasöre koyup çift tıkla.
+| Dosya | Ne için? |
+| --- | --- |
+| **PwRHub-Kurulum-x.y.z.exe** (önerilen) | Kurulum sihirbazı. Yönetici izni istemez; Başlat menüsüne (istersen masaüstüne) kısayol ekler, *Ayarlar → Uygulamalar*'dan kaldırılabilir. Kurulan sürüm daha hızlı açılır. |
+| **PwRHub.exe** | Taşınabilir tek dosya. Kurulum gerektirmez; istediğin klasöre koyup çift tıkla. |
+
+İkisi de aynı verileri kullanır; birinden diğerine geçince kütüphanen ve
+geçmişin korunur. Python gerekmez.
 
 - **İlk açılışta Windows uyarı gösterebilir** ("Windows kişisel bilgisayarınızı
-  korudu"). Dosya dijital olarak imzalı olmadığı için bu olağandır:
+  korudu"). Dosyalar dijital olarak imzalı olmadığı için bu olağandır:
   **Ek bilgi → Yine de çalıştır**.
-- Tek dosya olduğu için açılması birkaç saniye sürebilir.
-- "Windows açılınca başlat" ayarını kullanıyorsan `.exe` dosyasını sonradan
-  başka bir klasöre taşıma; taşırsan ayarı kapatıp yeniden aç.
+- Taşınabilir tek dosya her açılışta kendini açtığı için birkaç saniye geç başlar.
+- Taşınabilir sürümde "Windows açılınca başlat" ayarını kullanıyorsan `.exe`
+  dosyasını sonradan başka bir klasöre taşıma; taşırsan ayarı kapatıp yeniden aç.
+- Kaldırırken kullanıcı verilerin (`%APPDATA%\PwRHub`) silinmez.
 
 ### Kaynak koddan çalıştırma
 
@@ -155,11 +180,16 @@ Windows'ta proje klasöründe:
 build.bat
 ```
 
-Çıktı `dist\PwRHub.exe` olur. GitHub'daki iş akışı
-(`.github/workflows/build.yml`) her gönderimde testleri gerçek Windows üzerinde
-çalıştırır ve `.exe` dosyasını üretir. `pwrhub/__init__.py` içindeki sürüm
-numarası artırılıp `main` dalına gönderildiğinde dosya kendiliğinden Releases
-sayfasına eklenir.
+Çıktı `dist\PwRHub.exe` olur. Kurulum sihirbazı için klasör sürümü
+(`set PWRHUB_ONEDIR=1` ile `pyinstaller pwrhub.spec`) ve
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir:
+`iscc /DAppVersion=1.0.0 installer\pwrhub.iss`.
+
+GitHub'daki iş akışı (`.github/workflows/build.yml`) her gönderimde testleri
+gerçek Windows üzerinde çalıştırır, iki dosyayı da üretir; kurulumu sessizce
+kurup kurulan uygulamayı açar, sonra kaldırır. `pwrhub/__init__.py` içindeki
+sürüm numarası artırılıp `main` dalına gönderildiğinde iki dosya da
+kendiliğinden Releases sayfasına eklenir.
 
 ## Kullanım
 
@@ -173,10 +203,17 @@ sayfasına eklenir.
 | Oynama sürelerini görmek | Üstteki **İstatistikler** düğmesi |
 | Bir oyunun oturumlarını ve performans raporlarını görmek | Karta sağ tıkla → **İstatistikler ve performans** |
 | Bir oyunu favorilere eklemek | Sağ tık → **Favorilere ekle**; sonra üstteki **Favoriler** filtresi |
-| Oyunun adını değiştirmek | Sağ tık → **Yeniden adlandır…** |
+| Oyunun adını, başlatma seçeneklerini değiştirmek | Sağ tık → **Oyun ayarları…** (`F2`) |
 | Bir oyunu kütüphaneden kaldırmak | Sağ tık → **Kütüphaneden kaldır…** |
 | Kaldırılan oyunu geri getirmek | **⋯ → Kaldırılan oyunlar…** → **Geri getir** |
-| Ayarları değiştirmek | **⋯ → Ayarlar…** |
+| Ayarları değiştirmek | **⋯ → Ayarlar…** (`Ctrl+,`) |
+| Kart boyutunu değiştirmek | **⋯ → Kart boyutu** (`Ctrl+artı` / `Ctrl+eksi`) |
+| Raporu birine göndermek | Oyun sayfası → **Oturumlar** → **Raporu kopyala** |
+
+**Klavye kısayolları:** `Ctrl+1` / `Ctrl+2` / `Ctrl+3` sayfalar, `Ctrl+F` arama,
+`F5` yeniden tara, `Enter` seçili oyunu başlat, `F2` oyun ayarları, `Ctrl+I`
+istatistikler, `Ctrl+D` favori, `Delete` kütüphaneden kaldır (ızgara seçiliyken),
+`Ctrl+,` ayarlar.
 
 **Klasör ekleme nasıl çalışır?** İçinde birçok oyun bulunan bir klasör
 (ör. `D:\Oyunlar`) eklersen her alt klasör ayrı bir oyun olarak görünür. Tek bir
@@ -216,6 +253,7 @@ anlar ile ortalamanın karışımıdır: 0-24 *Rahat*, 25-49 *Hafif zorlandı*,
 | Ekran kartı kullanımı | %90 | 50 |
 | Ekran kartı belleği (VRAM) | %90 | 80 |
 | Ekran kartı sıcaklığı | 83°C (95°C'de en yüksek) | 60 |
+| İşlemci sıcaklığı (deneysel) | 90°C (100°C'de en yüksek) | 60 |
 
 Tek çekirdek ve ekran kartı kullanımının katkısı bilerek sınırlıdır: FPS sınırı
 olmayan oyunlarda bunların sınırda çalışması olağandır ve tek başına takılma
@@ -233,6 +271,13 @@ demek değildir. VRAM dolunca dokular diske taşar ve oyun takılır; ekran kart
     ekran kartları ve bazı sürücüler sıcaklık bildirmez.
   - Okunamayan değer "Ölçülemiyor" olarak görünür, raporda o satır gizlenir;
     uygulamanın geri kalanı etkilenmez.
+- **İşlemci sıcaklığı deneyseldir.** Windows'un yönetici izni gerektirmeyen
+  "Thermal Zone" sayaçlarından okunur; bu, anakartın bildirdiği ısı bölgesidir.
+  Birçok bilgisayarda işlemciye yakın bir değer verir, bazılarında hiç yoktur ya
+  da hiç değişmeyen sahte bir değerdir. Anlamsız ve uzun süre hiç değişmeyen
+  değerler gösterilmez. Tam doğru işlemci sıcaklığı çekirdek düzeyinde bir
+  sürücü gerektirir; virüs programları bunu genelde zararlı saydığı ve yönetici
+  izni gerektiği için PwR Hub bu yolu bilerek kullanmaz.
 - Hile koruması olan bazı oyunlarda oyunun kendi işlemci/bellek payı
   okunamayabilir; oturum süresi yine de kaydedilir.
 - Eşikler genel değerlerdir; her bilgisayar ve oyun için kusursuz değildir.
@@ -266,6 +311,7 @@ Her şey `%APPDATA%\PwRHub` klasöründedir:
 - `pwrhub.log` — günlük dosyası; bir şey çalışmıyorsa (ör. ekran kartı
   "Ölçülemiyor" diyorsa) sebebi burada yazar
 - `covers\` — senin seçtiğin kapak resimleri
+- `yedekler\` — veritabanının son 5 günlük yedeği
 
 Bu klasörü silmek uygulamayı sıfırlar; oyunlarına dokunulmaz.
 
@@ -293,7 +339,9 @@ pwrhub/
   vdf.py            Steam'in VDF/ACF dosya biçimi için ayrıştırıcı
   library.py        Bütün kaynakları tarayıp veritabanını günceller
   launcher.py       Oyun başlatma
-  scanners/         Steam, Epic ve klasör tarayıcıları
+  scanners/         Steam, Epic, GOG, Ubisoft ve klasör tarayıcıları
+  registry.py       Windows kayıt defterini okuma (testlerde sahtesi kullanılır)
+  cmdline.py        Komut satırı ayrıştırma ve kurma
   procscan.py       Çalışan programları ve sistem kullanımını okur (psutil)
   matching.py       Çalışan programları oyunlarla eşleştirir
   sessions.py       Oturum takibi (başlangıç, bitiş, kısa kesintiler)
@@ -306,10 +354,17 @@ pwrhub/
   autostart.py      Windows açılışında başlatma ayarı
   updater.py        İsteğe bağlı yeni sürüm denetimi
   export.py         Oynama geçmişini CSV'ye aktarır
+  sysinfo.py        Donanım bilgisi ve disk doluluğu
+  thermal.py        İşlemci sıcaklığı (deneysel)
+  reminder.py       Mola hatırlatıcısı
+  backup.py         Günlük yedek ve bozuk veritabanından kurtarma
+  crash.py          Beklenmeyen hatalarda günlük ve kullanıcıya bilgi
+  single_instance.py Tek kopya: ikinci açılış var olan pencereyi öne getirir
   ui/               PySide6 arayüzü (ızgara, istatistik sayfası, grafikler, rapor)
   assets/           Logo dosyaları (SVG, PNG, .ico)
 tools/make_logo.py  Logoyu yeniden üretir (yalnızca logo değişecekse)
-pwrhub.spec         Tek dosyalık .exe tarifi (PyInstaller)
+pwrhub.spec         .exe tarifi: tek dosya ya da kurulum için klasör (PyInstaller)
+installer/          Kurulum sihirbazı (Inno Setup)
 build.bat           Windows'ta .exe üretir
 tests/              pytest testleri
 ```
@@ -341,10 +396,17 @@ Sonraki fikirler:
 - [x] Ayarlar penceresi, CSV dışa aktarma, eski kayıtları temizleme (0.2.0)
 - [x] Oyun sayfasında son 30 gün ve zorlanma notu geçmişi grafikleri (0.2.0)
 - [x] İsteğe bağlı güncelleme bildirimi (0.2.0)
-- [ ] İşlemci sıcaklığı
-- [ ] Oyun başına Oyun Modu ayarı
 - [x] Tek dosyalık `.exe` paketi (PyInstaller)
+- [x] **1.0.0:** GOG Galaxy ve Ubisoft Connect, oyun ayarları (başlatma
+  bağımsız değişkenleri, yönetici olarak çalıştırma), oyun başına Oyun Modu
+  ayarı, kart boyutu, tepside son oynananlar, klavye kısayolları
+- [x] **1.0.0:** kurulum sihirbazı, tek kopya, günlük yedek ve bozulmaya karşı
+  kurtarma, hata penceresi
+- [x] **1.0.0:** sistem bilgisi ve disk uyarısı, işlemci sıcaklığı (deneysel),
+  rapor karşılaştırma ve kopyalama, mola hatırlatıcısı
 - [ ] İngilizce arayüz
+- [ ] EA app ve Battle.net oyunlarını bulma
+- [ ] FPS ve kare süresi ölçümü
 
 Kapsam dışı: ekran kartı ayarlarını değiştirme (overclock, fan hızı, sürücü),
 oyunların grafik ayar dosyalarını değiştirme, oyun içi filtreler, ekran kaydı,

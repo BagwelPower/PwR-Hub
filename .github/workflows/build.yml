@@ -31,6 +31,12 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
 
+      - name: Donanım okumaları (bilgi amaçlı)
+        continue-on-error: true
+        run: python -c "from pwrhub import sysinfo, gpu, thermal; print(sysinfo.collect()); print('GPU:', gpu.GpuReader().read()); r = thermal.CpuTempReader(); print('İşlemci sıcaklığı:', r.available, r.read())"
+        env:
+          PYTHONIOENCODING: utf-8
+
       - name: Taşınabilir PwRHub.exe derle
         run: python -m PyInstaller --noconfirm --clean pwrhub.spec
       - name: Kurulum için klasör sürümünü derle

@@ -1,30 +1,31 @@
 ## İndirme
 
-Aşağıdaki **PwRHub.exe** dosyasını indirip çift tıklaman yeterli; kurulum ve Python gerektirmez. Eski sürümün üzerine koyabilirsin: kütüphanen, oynama geçmişin ve ayarların korunur.
+| Dosya | Ne için? |
+| --- | --- |
+| **PwRHub-Kurulum-1.0.0.exe** (önerilen) | Kurulum sihirbazı: yönetici izni istemez, Başlat menüsüne kısayol ekler, *Ayarlar → Uygulamalar*'dan kaldırılabilir. Daha hızlı açılır. |
+| **PwRHub.exe** | Taşınabilir tek dosya; kurulum gerektirmez. |
 
-- İlk açılışta Windows uyarı gösterebilir ("Windows kişisel bilgisayarınızı korudu"). Dosya dijital olarak imzalı olmadığı için bu olağandır: **Ek bilgi → Yine de çalıştır**.
-- Tek dosya olduğu için açılması birkaç saniye sürebilir.
+Eski sürümün üzerine kurabilirsin: kütüphanen, oynama geçmişin ve ayarların korunur.
 
-## 0.2.0'daki yenilikler
+İlk açılışta Windows uyarı gösterebilir ("Windows kişisel bilgisayarınızı korudu"). Dosyalar dijital olarak imzalı olmadığı için bu olağandır: **Ek bilgi → Yine de çalıştır**.
 
-**Kütüphane yönetimi**
-- Oyunu kütüphaneden kaldırma (sağ tık → *Kütüphaneden kaldır*). Oyun bilgisayarından silinmez; istersen oynama geçmişi de silinir.
-- Kaldırılan oyunları geri getirme (*⋯ → Kaldırılan oyunlar*).
-- Favoriler: kartta yıldız ve *Favoriler* filtresi.
-- Filtreler: Tümü, Favoriler, Steam, Epic Games, Elle eklenen.
-- Oyunu yeniden adlandırma.
+## 1.0.0'daki yenilikler
 
-**Oyun sayfası**
-- *Genel bakış* sekmesi: son 30 günün oynama süreleri ve zorlanma notunun oturumlar boyunca nasıl değiştiği.
+**Başlatıcı**
+- **GOG Galaxy** ve **Ubisoft Connect** oyunları kendiliğinden bulunur.
+- **Oyun ayarları** (sağ tık → *Oyun ayarları…* ya da `F2`): ad, ek başlatma bağımsız değişkenleri, yönetici olarak çalıştırma, o oyunda Oyun Modu.
+- Önce elle eklediğin bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
+- Kart boyutu (Küçük / Orta / Büyük), tepsi menüsünde son oynanan 5 oyun, oyun sayfasında **Oyna** düğmesi, klavye kısayolları.
 
-**Ayarlar penceresi** (*⋯ → Ayarlar*)
-- Windows ile başlatma, arka planda çalışma, oyun sonu raporunu açma/kapatma.
-- Oynama geçmişini CSV olarak dışa aktarma (Excel'de açılır).
-- Eski performans ölçümlerini silerek yer açma.
+**Performans**
+- Optimizasyon sayfasında **bilgisayarının özellikleri** ve disk dolmaya yaklaşınca uyarı.
+- **İşlemci sıcaklığı** (deneysel; bazı bilgisayarlarda okunamayabilir).
+- Rapor, oturumu aynı oyunun **önceki oturumlarıyla karşılaştırır**; **Raporu kopyala** ile forumda ya da Discord'da paylaşabilirsin.
+- İsteğe bağlı **mola hatırlatıcısı** (*Ayarlar*).
 
-**Güncelleme bildirimi** (isteğe bağlı)
-- Yeni sürüm çıkınca pencerenin üstünde haber verir. İlk açılışta izin sorulur; açarsan günde en fazla bir kez GitHub'a yalnızca "en son sürüm hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
+**Sağlamlık**
+- PwR Hub zaten açıkken yeniden açarsan var olan pencere öne gelir.
+- Veritabanının **her gün yedeği** alınır; dosya bozulursa en yeni sağlam yedekten kendiliğinden devam edilir.
+- Beklenmeyen bir hata olursa uygulama kapanmaz, ne olduğunu söyler.
 
-**Değişiklik:** 0.1'deki "Kütüphaneden gizle" seçeneğinin yerini "Kütüphaneden kaldır" aldı. Daha önce gizlediğin oyunlar *Kaldırılan oyunlar* listesinde.
-
-Verilerin yalnızca bilgisayarında kalır. Bir sorun olursa `%APPDATA%\PwRHub\pwrhub.log` dosyasına bak.
+Verilerin yalnızca bilgisayarında kalır. Bir sorun olursa `%APPDATA%\PwRHub\pwrhub.log` dosyasını GitHub'daki Issues bölümüne ekleyebilirsin.

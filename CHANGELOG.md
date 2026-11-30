@@ -1,0 +1,36 @@
+# Değişiklik günlüğü
+
+## 1.0.0
+
+**Başlatıcı**
+- GOG Galaxy ve Ubisoft Connect oyunları kendiliğinden bulunur.
+- Oyun ayarları: ad, ek başlatma bağımsız değişkenleri, yönetici olarak çalıştırma, oyun başına Oyun Modu.
+- Önce elle eklenen bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
+- Kart boyutu (Küçük / Orta / Büyük), tepside son oynanan 5 oyun, oyun sayfasında Oyna düğmesi.
+- Klavye kısayolları (`Ctrl+1/2/3`, `F2`, `Ctrl+D`, `Ctrl+I`, `Delete`, `Ctrl+,`).
+
+**Performans**
+- Optimizasyon sayfasında sistem bilgisi (işlemci, bellek, ekran kartı, Windows, diskler) ve disk dolmaya yaklaşınca uyarı.
+- İşlemci sıcaklığı (deneysel).
+- Rapor, oturumu aynı oyunun önceki oturumlarıyla karşılaştırır; raporu düz metin olarak kopyalama.
+- Bellek az olan bilgisayarlarda bellek sıkışmasına yönelik öneri.
+- İsteğe bağlı mola hatırlatıcısı.
+
+**Sağlamlık**
+- Kurulum sihirbazı (yönetici izni gerektirmez, Başlat menüsü, kaldırma); kurulan sürüm daha hızlı açılır.
+- Tek kopya: ikinci açılış var olan pencereyi öne getirir.
+- Veritabanının günlük yedeği; bozulursa en yeni sağlam yedekten kendiliğinden devam edilir.
+- Beklenmeyen hatalarda uygulama kapanmaz, kullanıcıya bilgi verilir.
+- Yavaş disk ya da ağ varken çıkışta çökme olmaz.
+- Dosyalarda ürün adı, sürüm ve yayıncı bilgisi.
+
+## 0.2.0
+
+- Oyunu kütüphaneden kaldırma ve geri getirme; favoriler; kaynağa göre filtreler; yeniden adlandırma.
+- Oyun sayfasında son 30 gün ve zorlanma notu geçmişi grafikleri.
+- Ayarlar penceresi, CSV dışa aktarma, eski ölçümleri temizleme.
+- İsteğe bağlı güncelleme bildirimi.
+
+## 0.1.0
+
+- İlk sürüm: Steam, Epic ve klasör taraması; oynanma istatistikleri; performans kaydı ve takılma dedektifi; Optimizasyon sayfası ve Oyun Modu; sistem tepsisi; tek dosyalık `.exe`.
