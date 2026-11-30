@@ -42,6 +42,22 @@ def is_enabled() -> bool:
         return False
 
 
+def refresh() -> None:
+    """Kayıt başka bir dosyayı gösteriyorsa (ör. eski sürüm başka klasörde) bu
+    kopyayı göstersin."""
+    if not SUPPORTED:
+        return
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
+            current, _kind = winreg.QueryValueEx(key, _VALUE_NAME)
+    except OSError:
+        return
+    if str(current).lower() != launch_command().lower():
+        set_enabled(True)
+
+
 def set_enabled(enabled: bool) -> bool:
     """Ayarı açar/kapatır; başarılıysa True döner."""
     if not SUPPORTED:

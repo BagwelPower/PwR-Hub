@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import logging
 import sys
-from pathlib import Path
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from pwrhub import backup, config, crash, i18n, selfupdate, single_instance
+from pwrhub import (
+    __version__,
+    autostart,
+    backup,
+    config,
+    crash,
+    i18n,
+    selfupdate,
+    single_instance,
+    takeover,
+)
 from pwrhub.i18n import tr
 from pwrhub.ui import style
 from pwrhub.ui.icon import app_icon
@@ -87,7 +97,10 @@ def main() -> int:
     # Zaten açıksa açık olan pencereyi öne getirip çıkarız.
     lock = QLockFile(str(config.data_dir() / "pwrhub.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock(100):
+    if not lock.tryLock(100) and getattr(sys, "frozen", False) and takeover.close_older(__version__):
+        # Açık olan kopya daha eski bir sürümdü ve kapatıldı; yeni sürüm açılsın.
+        lock.tryLock(5000)
+    if not lock.isLocked():
         if single_instance.send_to_running():
             return 0
         QMessageBox.information(
@@ -116,6 +129,9 @@ def main() -> int:
         QTimer.singleShot(300, lambda: QMessageBox.warning(window, tr("Veritabanı kurtarıldı"), recovery_note))
     backup.backup_in_background(db_path)   # günde bir yedek
     selfupdate.cleanup_old()   # önceki güncellemeden kalan dosyalar
+    # "Windows açılınca başlat" kaydı başka (eski) bir dosyayı gösteriyorsa bu sürüme çevir.
+    if getattr(sys, "frozen", False) and autostart.is_enabled():
+        autostart.refresh()
     # Windows açılışında "--minimized" ile başlar: pencere açılmaz, tepside bekler.
     if not ("--minimized" in sys.argv and window.has_tray):
         window.show()

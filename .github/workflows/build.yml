@@ -198,6 +198,59 @@ jobs:
           $moved | Stop-Process -Force
           Write-Host "Taşınabilir güncelleme (kapanınca değiştirme) sorunsuz."
 
+      - name: Eski sürüm açıkken yeni sürüme geçiş (yayındaki 1.1.0 ile)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PWRHUB_DATA_DIR: ${{ runner.temp }}\pwrhub-gecis
+        run: |
+          $version = python -c "import pwrhub; print(pwrhub.__version__)"
+          $old = Join-Path $env:RUNNER_TEMP "eski-surum"
+          gh release download v1.1.0 -R $env:GITHUB_REPOSITORY --dir $old --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $setup = (Get-ChildItem dist\PwRHub-Kurulum-*.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "PwR Hub gecis"
+
+          function Running($path) { Get-Process PwRHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path } }
+
+          # A) Kurulan 1.1.0 açıkken (tepside) yeni kurulum: eskisini kapatıp kurmalı.
+          $p = Start-Process "$old\PwRHub-Kurulum-1.1.0.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"" -PassThru
+          $null = $p.Handle; $p.WaitForExit(300000) | Out-Null
+          Start-Process "$dir\PwRHub.exe" | Out-Null
+          Start-Sleep -Seconds 10
+          if (-not (Running "$dir\PwRHub.exe")) { Write-Host "Eski sürüm açılmadı"; exit 1 }
+          $p = Start-Process $setup -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { Write-Host "Kurulum bitmedi"; exit 1 }
+          Write-Host "Kurulum çıkış kodu: $($p.ExitCode)"
+          $installed = (Get-Item "$dir\PwRHub.exe").VersionInfo.FileVersion
+          Write-Host "Kurulan sürüm: $installed"
+          if ($installed -ne $version) { Write-Host "Yeni sürüm kurulmadı"; exit 1 }
+          Start-Process "$dir\PwRHub.exe" | Out-Null
+          Start-Sleep -Seconds 10
+          $now = Running "$dir\PwRHub.exe"
+          if (-not $now) { Write-Host "Yeni sürüm açılmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
+          Write-Host "Kurulan sürüm: 1.1.0 açıkken $version kuruldu ve açıldı."
+          $now | Stop-Process -Force
+          Start-Sleep -Seconds 2
+
+          # B) Taşınabilir 1.1.0 tepside açıkken yeni PwRHub.exe açılınca: eskisi kapanmalı, yenisi açılmalı.
+          $new = Join-Path $env:RUNNER_TEMP "yeni-surum"
+          New-Item -ItemType Directory -Force $new | Out-Null
+          Copy-Item dist\PwRHub.exe "$new\PwRHub.exe"
+          Start-Process "$old\PwRHub.exe" | Out-Null
+          Start-Sleep -Seconds 15
+          if (-not (Running "$old\PwRHub.exe")) { Write-Host "Eski taşınabilir sürüm açılmadı"; exit 1 }
+          Start-Process "$new\PwRHub.exe" | Out-Null
+          Start-Sleep -Seconds 25
+          if (Running "$old\PwRHub.exe") { Write-Host "Eski sürüm kapanmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
+          $now = Running "$new\PwRHub.exe"
+          if (-not $now) { Write-Host "Yeni sürüm açık değil"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
+          Write-Host "Taşınabilir: 1.1.0 açıkken $version açıldı, eskisi kapandı."
+          $now | Stop-Process -Force
+          $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
+          $null = $u.Handle; $u.WaitForExit(120000) | Out-Null
+
       - name: Sürümü yayınla
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: pwsh

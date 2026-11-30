@@ -43,8 +43,10 @@ MinVersion=10.0
 ; adlı bir mutex tutar; denetim [Code] bölümünde (güncellemede kapanması beklenir).
 
 [CustomMessages]
-turkish.AppRunning=PwR Hub şu an açık. Devam etmek için PwR Hub'ı kapat (bildirim alanındaki simgeye sağ tıkla → Çıkış) ve Yeniden Dene'ye bas.
-english.AppRunning=PwR Hub is running. Close it (right-click its icon in the notification area → Quit) and press Retry.
+turkish.AppRunning=PwR Hub şu an açık (saatin yanındaki bildirim alanında olabilir). Kuruluma devam etmek için kapatılsın mı?
+english.AppRunning=PwR Hub is running (it may be in the notification area next to the clock). Close it to continue?
+turkish.AppStillRunning=PwR Hub kapatılamadı. Bildirim alanındaki simgesine sağ tıklayıp Çıkış'ı seç ve kurulumu yeniden çalıştır.
+english.AppStillRunning=PwR Hub could not be closed. Right-click its icon in the notification area, choose Quit and run setup again.
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
@@ -75,29 +77,46 @@ begin
   Result := ExpandConstant('{param:PWRHUBUPDATE|0}') = '1';
 end;
 
-// PwR Hub açıkken kurulum yapılmasın. PwR Hub kendini güncellerken kurulumu
+// PwR Hub açıkken kurulum yapılmaz. PwR Hub kendini güncellerken kurulumu
 // başlatıp hemen kapanır; bu durumda kapanması beklenir (en fazla 30 sn).
+// Elle kurulumda PwR Hub (ör. tepside kalmış eski sürüm) açıksa kapatılması
+// önerilir; kabul edilirse kurulum onu kendisi kapatır.
+procedure ClosePwRHub;
+var
+  ResultCode, I: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM PwRHub.exe', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode);
+  for I := 1 to 40 do
+  begin
+    if not CheckForMutexes(PwRHubMutex) then
+      Exit;
+    Sleep(250);
+  end;
+end;
+
 function WaitUntilClosed(AllowRetry: Boolean): Boolean;
 var
   I: Integer;
 begin
   Result := True;
+  if not CheckForMutexes(PwRHubMutex) then
+    Exit;
   if IsPwRHubUpdate then
+  begin
     for I := 1 to 120 do
     begin
       if not CheckForMutexes(PwRHubMutex) then
         Exit;
       Sleep(250);
     end;
-  while CheckForMutexes(PwRHubMutex) do
-  begin
-    if not AllowRetry or
-       (SuppressibleMsgBox(CustomMessage('AppRunning'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY) then
-    begin
-      Result := False;
-      Exit;
-    end;
-  end;
+    ClosePwRHub;
+  end
+  else if SuppressibleMsgBox(CustomMessage('AppRunning'), mbConfirmation, MB_YESNO, IDYES) = IDYES then
+    ClosePwRHub;
+  Result := not CheckForMutexes(PwRHubMutex);
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('AppStillRunning'), mbError, MB_OK, IDOK);
 end;
 
 function InitializeSetup(): Boolean;

@@ -3,6 +3,7 @@
 ## 1.2.2
 
 - **Tek tıkla güncelleme düzeltildi.** Önceki sürümlerde *Güncelle*'ye basınca PwR Hub kapanıyor ama yeni sürüm kurulmuyordu: kurulumu başlatan gizli PowerShell penceresi virüs programlarınca engellenebiliyordu. Artık PowerShell kullanılmıyor: yeni kurulum (ya da taşınabilir sürümde yeni dosya) doğrudan başlatılır, PwR Hub'ın kapanmasını bekler, kurulur ve PwR Hub yeniden açılır. Derleme sunucusunda bu yolun tamamı, kullanıcının bastığı düğmeyle aynı şekilde denenir.
+- **Eski sürüm açıkken yeni sürüme geçiş düzeltildi.** PwR Hub tepside açık kalırken yeni sürüm açılınca eskisinin penceresi öne geliyor, kullanıcı eski sürümü görmeye devam ediyordu. Artık yeni sürüm, açık olan eski sürümü kapatıp kendisi açılır. Kurulum da PwR Hub açıksa kapatmayı önerir ve kendisi kapatır. "Windows açılınca başlat" kaydı eski bir dosyayı gösteriyorsa yeni sürüme çevrilir.
 - **1.1.0 – 1.2.1 kullanıyorsan** bu sürümü bir kez elle kurman gerekir (eski sürümdeki güncelleyici çalışmayabilir). Sonraki güncellemeler *Güncelle* ile gelir.
 
 ## 1.2.1

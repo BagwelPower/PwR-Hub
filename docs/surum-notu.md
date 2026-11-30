@@ -13,7 +13,7 @@ Eski sürümün üzerine kurabilirsin: kütüphanen, oynama geçmişin ve ayarla
 
 Önceki sürümlerde **Güncelle**'ye basınca PwR Hub kapanıyor ama yeni sürüm kurulmuyordu. Bu sürümde düzeltildi.
 
-**1.1.0, 1.2.0 ya da 1.2.1 kullanıyorsan bu sürümü bir kez elle kur:** yukarıdaki kurulum dosyasını indirip çalıştır (eski sürümün üzerine kurulur; kütüphanen, oynama geçmişin ve ayarların korunur). Sonraki sürümler **Güncelle** ile gelecek.
+**1.1.0, 1.2.0 ya da 1.2.1 kullanıyorsan bu sürümü bir kez elle kur:** yukarıdaki kurulum dosyasını indirip çalıştır. PwR Hub açıksa kurulum "kapatılsın mı?" diye sorar, **Evet** de; eski sürümün üzerine kurulur, kütüphanen, oynama geçmişin ve ayarların korunur. Taşınabilir `PwRHub.exe` kullanıyorsan yenisini açman yeterli: açık olan eski sürüm kendiliğinden kapanır. Sonraki sürümler **Güncelle** ile gelecek.
 
 ## 1.2.1'deki düzeltmeler
 
