@@ -153,18 +153,28 @@ def _similar_name(exe: str, game_name: str) -> bool:
     filename = re.split(r"[\\/]", exe)[-1]   # her iki ayraç da (Windows yolları her ortamda)
     stem = re.sub(r"[^a-z0-9]", "", os.path.splitext(filename)[0].lower())
     name = re.sub(r"[^a-z0-9]", "", game_name.lower())
+    stems, names = {stem, _strip_suffixes(stem)}, {name, _strip_suffixes(name)}
+    for s_ in stems:
+        for n in names:
+            if len(s_) < 3 or not n:
+                continue
+            if s_ == n:
+                return True
+            # Oyun adının başında "the" gibi sözcükler olabilir: "witcher3" ~ "thewitcher3".
+            if n.endswith(s_) and len(s_) >= 0.7 * len(n):
+                return True
+    return False
+
+
+def _strip_suffixes(text: str) -> str:
+    """Bilinen başlatıcı eklerini sondan atar: "oyundx12" -> "oyun"."""
     changed = True
-    while changed:   # bilinen ekleri sondan at (ör. "oyundx12" -> "oyun")
+    while changed:
         changed = False
         for suffix in _EXE_SUFFIXES:
-            if stem.endswith(suffix) and len(stem) > len(suffix) + 2:
-                stem, changed = stem[: -len(suffix)], True
-    if len(stem) < 3 or not name:
-        return False
-    if stem == name:
-        return True
-    # Oyun adının başında "the" gibi sözcükler olabilir: "witcher3" ~ "thewitcher3".
-    return name.endswith(stem) and len(stem) >= 0.7 * len(name)
+            if text.endswith(suffix) and len(text) > len(suffix) + 2:
+                text, changed = text[: -len(suffix)], True
+    return text
 
 
 def _matches(manual_dir: str, manual_exe: str, manual_is_exe: bool,
@@ -316,13 +326,13 @@ class Database:
                      g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
                 )
 
-    def _store_games(self) -> list[tuple[str, str, str]]:
-        """Kurulu mağaza oyunlarının (klasör, exe, ad) üçlüleri (yollar _norm'lanmış)."""
+    def _store_games(self) -> list[tuple[str, str, str, bool]]:
+        """Kurulu mağaza oyunlarının (klasör, exe, ad, kaldırıldı mı) bilgileri (yollar _norm'lanmış)."""
         return [
-            (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"])
+            (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"], bool(row["removed"]))
             for row in self.conn.execute(
-                "SELECT install_dir, exe_path, name FROM games WHERE source != ? AND installed = 1 "
-                "AND removed = 0 AND install_dir != ''", (SOURCE_MANUAL,))
+                "SELECT install_dir, exe_path, name, removed FROM games WHERE source != ? AND installed = 1 "
+                "AND install_dir != ''", (SOURCE_MANUAL,))
         ]
 
     def _merge_manual_rows(self, source: str, games: list[Game]) -> None:
@@ -379,6 +389,21 @@ class Database:
                 target = existing[g.source_id] = keep["id"]
             for row in matching:
                 self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (target, row["id"]))
+                # Kullanıcının bu girişte yaptığı seçimler de kaybolmasın (hedefte yoksa).
+                self.conn.execute(
+                    """
+                    UPDATE games SET
+                        favorite = MAX(favorite, (SELECT favorite FROM games WHERE id = :src)),
+                        custom_name = CASE WHEN custom_name = '' THEN
+                            (SELECT custom_name FROM games WHERE id = :src) ELSE custom_name END,
+                        custom_cover = CASE WHEN custom_cover = '' THEN
+                            (SELECT custom_cover FROM games WHERE id = :src) ELSE custom_cover END,
+                        last_launched_at = MAX(last_launched_at,
+                            (SELECT last_launched_at FROM games WHERE id = :src))
+                    WHERE id = :dst
+                    """,
+                    {"src": row["id"], "dst": target},
+                )
 
     def _return_orphans_to_manual(self, games: list[Game]) -> None:
         """Birleştirmenin tersi: mağazadan kalkmış (installed = 0) bir oyun, hâlâ
@@ -420,7 +445,11 @@ class Database:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
             is_exe = g.source_id == exe
             # Bir mağaza oyunuyla aynı olan giriş gösterilmez (geçmişi o oyuna taşındı).
-            if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
+            # Mağaza oyunu kütüphaneden kaldırılmışsa: klasör taramasından gelen
+            # giriş de gizli kalır (kaldırma kalıcı olsun); ama kullanıcı o .exe'yi
+            # sonradan bilerek tek başına eklediyse gösterilir.
+            if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) and not (removed and is_exe)
+                   for s_dir, s_exe, s_name, removed in stores):
                 continue
             unique.setdefault(g.source_id, g)
         with self.conn:

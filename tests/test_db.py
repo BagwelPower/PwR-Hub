@@ -346,6 +346,9 @@ def test_similar_name_rule():
     assert not _similar_name("c:\\g\\arma3server_x64.exe", "Arma 3")
     assert not _similar_name("c:\\g\\game.exe", "Endgame")
     assert _similar_name("/oyunlar/hades/Hades.exe", "Hades")
+    assert _similar_name("c:\\g\\doom64.exe", "DOOM 64")
+    assert _similar_name("c:\\g\\doom64.exe", "DOOM 64")
+    assert not _similar_name("c:\\g\\doom.exe", "DOOM Eternal")
 
 
 def test_removed_store_game_does_not_hide_manual_copy(db, tmp_path):
@@ -452,3 +455,41 @@ def test_root_tool_of_store_game_without_exe_stays_separate(db, tmp_path):
     db.sync_manual(scan_manual(db.list_manual_paths()))
     assert sorted((g.source, g.name) for g in db.list_games()) == [("manual", "ModLauncher"),
                                                                    ("ubisoft", "Mavi Ufuk")]
+
+
+def test_removing_store_game_inside_manual_folder_sticks(db, tmp_path):
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+
+    folder = tmp_path / "Games" / "Witcher"
+    make_exe(folder / "witcher.exe")
+    db.add_manual_path(str(tmp_path / "Games"), "folder")
+    gog = Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))
+    db.sync_source(SOURCE_GOG, [gog])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    db.set_removed(db.list_games()[0].id, True)
+    for _ in range(2):                                   # F5 ile yeniden taranınca geri gelmemeli
+        db.sync_source(SOURCE_GOG, [gog])
+        db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert db.list_games() == []
+
+
+def test_merge_keeps_favorite_name_and_cover(db, tmp_path):
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_EPIC
+
+    root = tmp_path / "Epic" / "Oyun"
+    exe = make_exe(root / "Oyun.exe")
+    epic = Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun", install_dir=str(root),
+                exe_path=str(root / "Bin" / "Oyun-Shipping.exe"))
+    db.sync_source(SOURCE_EPIC, [epic])
+    db.add_manual_path(str(exe), "exe")
+    db.sync_source("manual", scan_manual(db.list_manual_paths()))     # 0.2'den kalan elle eklenmiş kopya
+    manual = next(g for g in db.list_games() if g.source == "manual")
+    db.set_favorite(manual.id, True)
+    db.rename_game(manual.id, "Benim Oyunum")
+    db.set_custom_cover(manual.id, "kapak.png")
+    db.sync_source(SOURCE_EPIC, [epic])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert (game.source, game.favorite, game.name, game.custom_cover) == ("epic", True, "Benim Oyunum", "kapak.png")

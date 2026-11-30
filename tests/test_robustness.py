@@ -104,14 +104,23 @@ def test_crash_handler_logs_and_notifies_once(monkeypatch, caplog):
 
     shown = []
     monkeypatch.setattr(crash, "_notify", lambda text: shown.append(text))
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    crash.attach_ui()
     try:
         raise ValueError("deneme hatası")
     except ValueError:
         crash.handle(*sys.exc_info())
-    from PySide6.QtWidgets import QApplication
-    if QApplication.instance() is not None:
-        QApplication.processEvents()                 # pencere bir sonraki turda açılır
+    assert shown == []                               # hatanın ortasında değil...
+    QApplication.processEvents()                     # ...hemen ardından gösterilir
     assert "deneme hatası" in caplog.text and shown == ["ValueError: deneme hatası"]
+
+    import threading
+    worker = threading.Thread(target=lambda: crash.handle(*_raise_and_catch()), name="isci")
+    worker.start()
+    worker.join()
+    QApplication.processEvents()                     # iş parçacığındaki hata da arayüze ulaşır
+    assert shown[-1] == "KeyError: 'x'"
 
 
 def test_crash_dialog_is_rate_limited(monkeypatch):
@@ -307,3 +316,10 @@ def test_new_backup_survives_clock_going_backwards(tmp_path):
     fresh = backup.make_backup(path, date(2009, 1, 1))                  # saat sıfırlandı
     assert fresh.exists() and backup.list_backups(path)[0] == fresh
     assert len(backup.list_backups(path)) == backup.KEEP
+
+
+def _raise_and_catch():
+    try:
+        {}["x"]
+    except KeyError:
+        return sys.exc_info()

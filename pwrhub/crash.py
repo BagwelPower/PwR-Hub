@@ -56,19 +56,34 @@ def handle(kind, value, trace) -> None:
         sys.__excepthook__(kind, value, trace)
         return
     log.critical("Beklenmeyen hata", exc_info=(kind, value, trace))
-    text = f"{kind.__name__}: {value}"
-    try:
-        from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QApplication
+    _report(f"{kind.__name__}: {value}")
 
-        if QApplication.instance() is not None:
-            # Pencere, hatayı veren işlemin (ör. bir çizim) ortasında değil,
-            # o işlem bittikten hemen sonra açılır.
-            QTimer.singleShot(0, lambda: _safe_notify(text))
+
+def _report(text: str) -> None:
+    """Hatayı kullanıcıya bildirir. Arayüz bağlandıysa pencere, hatayı veren
+    işlemin ortasında değil hemen ardından ve hangi iş parçacığında olursa olsun
+    arayüz iş parçacığında açılır."""
+    notifier = _state.get("notifier")
+    if notifier is not None:
+        try:
+            notifier.show.emit(text)
             return
-    except Exception:
-        pass
+        except RuntimeError:
+            pass   # arayüz kapanmış
     _safe_notify(text)
+
+
+def attach_ui() -> None:
+    """QApplication oluşturulduktan sonra çağrılır: hata pencerelerini arayüz
+    iş parçacığına yönlendiren nesneyi kurar."""
+    from PySide6.QtCore import QObject, Qt, Signal
+
+    class _Notifier(QObject):
+        show = Signal(str)
+
+    notifier = _Notifier()
+    notifier.show.connect(_safe_notify, Qt.ConnectionType.QueuedConnection)
+    _state["notifier"] = notifier
 
 
 def _safe_notify(text: str) -> None:
@@ -80,6 +95,9 @@ def _safe_notify(text: str) -> None:
 
 def install() -> None:
     sys.excepthook = handle
-    threading.excepthook = lambda args: log.critical(
-        "İş parçacığında beklenmeyen hata (%s)", args.thread.name if args.thread else "?",
-        exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    def thread_hook(args) -> None:
+        log.critical("İş parçacığında beklenmeyen hata (%s)", args.thread.name if args.thread else "?",
+                     exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        _report(f"{args.exc_type.__name__}: {args.exc_value}")
+
+    threading.excepthook = thread_hook

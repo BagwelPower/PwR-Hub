@@ -50,6 +50,7 @@ def main() -> int:
     app.setStyle("Fusion")  # her Windows sürümünde aynı görünüm
     app.setStyleSheet(style.STYLESHEET)
     app.setWindowIcon(app_icon())
+    crash.attach_ui()   # hata pencereleri her iş parçacığından arayüze yönlendirilsin
     # Pencere tepsiye küçülünce uygulama kapanmasın; çıkışı pencere kendisi yönetir.
     app.setQuitOnLastWindowClosed(False)
 
