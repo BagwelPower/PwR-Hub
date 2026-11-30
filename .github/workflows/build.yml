@@ -189,7 +189,8 @@ jobs:
             if ($oldLeft.Count -eq 0 -and $newOnes.Count -gt 0) { $done = $true; break }
             Start-Sleep -Seconds 1
           }
-          Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 12
+          Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" | Select-String "açılıyor|kapandı|Güncelleme|güncelleme"
+          Get-CimInstance Win32_Process -Filter "Name='PwRHub.exe'" | Format-Table ProcessId, ParentProcessId, CreationDate, CommandLine -AutoSize | Out-String -Width 300
           if (-not $done) { Write-Host "Eski sürüm kapanmadı ya da yenisi açılmadı (eski: $($oldLeft.Count), yeni: $($newOnes.Count))"; exit 1 }
           if (Test-Path "$dir\yeni\PwRHub.exe") { Write-Host "İndirilen dosya yerine konmadı"; exit 1 }
           $newOnes | Stop-Process -Force

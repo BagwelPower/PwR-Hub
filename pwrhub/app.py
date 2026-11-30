@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -80,6 +81,7 @@ def _after_update() -> bool:
 
 def main() -> int:
     _setup_logging()
+    logging.getLogger("pwrhub").info("PwR Hub %s açılıyor (süreç %s, %s)", __version__, os.getpid(), sys.argv[1:])
     if _after_update():
         return 0
     i18n.set_language(i18n.startup_language(config.data_dir(), existing_user=config.db_path().exists()))
@@ -161,7 +163,20 @@ def main() -> int:
         server.close()
         db.close()
         lock.unlock()
+        logging.getLogger("pwrhub").info("PwR Hub kapandı (süreç %s)", os.getpid())
+
+
+def run() -> None:
+    """Uygulamayı çalıştırır ve süreci kapatır."""
+    code = main()
+    if getattr(sys, "frozen", False):
+        # Paketlenmiş uygulamada işi biten süreç hemen kapansın: arka planda
+        # takılı kalan bir iş parçacığı kapanışı bekletmesin (güncellemede
+        # eski sürümün tamamen kapanması gerekir).
+        logging.shutdown()
+        os._exit(code)
+    raise SystemExit(code)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run()
