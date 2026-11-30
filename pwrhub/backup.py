@@ -44,19 +44,27 @@ def make_backup(db_path: Path, today: date | None = None) -> Path | None:
     today = today or date.today()
     target = backups_dir(db_path) / f"{_PREFIX}{today.isoformat()}.db"
     tmp = target.with_suffix(".tmp")
-    for stale in backups_dir(db_path).glob("*.tmp"):   # önceki başarısız denemelerden kalanlar
-        stale.unlink(missing_ok=True)
+    for pattern in ("*.tmp", "*.tmp-wal", "*.tmp-shm"):   # önceki başarısız denemelerden kalanlar
+        for stale in backups_dir(db_path).glob(pattern):
+            stale.unlink(missing_ok=True)
     source = sqlite3.connect(str(db_path))
-    dest = sqlite3.connect(str(tmp))
+    dest = None
     try:
+        dest = sqlite3.connect(str(tmp))
         with dest:
             source.backup(dest)   # SQLite'ın kendi yedekleme işlemi
+        # Yedek tek dosya olsun (WAL kipi yanında ek dosyalar açar).
+        dest.execute("PRAGMA journal_mode = DELETE")
     except Exception:
-        dest.close()
-        tmp.unlink(missing_ok=True)   # yarım kopya yer kaplamasın
+        if dest is not None:
+            dest.close()
+            dest = None
+        for suffix in ("", "-wal", "-shm"):   # yarım kopya yer kaplamasın
+            Path(str(tmp) + suffix).unlink(missing_ok=True)
         raise
     finally:
-        dest.close()
+        if dest is not None:
+            dest.close()
         source.close()
     if not _is_healthy(tmp):
         tmp.unlink(missing_ok=True)
@@ -150,14 +158,31 @@ def open_database(db_path: Path) -> tuple[Database, str]:
                 part.replace(target)
                 moved.append((target, part))
     except OSError as exc:
-        for target, original in reversed(moved):   # yarım kalan taşımayı geri al
-            try:
-                target.replace(original)
-            except OSError:
-                pass
+        _put_back(moved)   # yarım kalan taşımayı geri al
         raise DatabaseUnavailable(
             f"Veritabanı bozuk ama kenara alınamadı (dosya kullanımda olabilir): {exc}") from exc
 
+    try:
+        return _restore_or_start_fresh(db_path, broken)
+    except DatabaseUnavailable:
+        _put_back(moved)
+        raise
+    except Exception as exc:   # beklenmeyen hata: bozuk dosyayı yerine koy, sonraki açılışta yeniden denensin
+        _put_back(moved)
+        raise DatabaseUnavailable(f"Veritabanı kurtarılamadı: {exc}") from exc
+
+
+def _put_back(moved: list[tuple[Path, Path]]) -> None:
+    """Kenara alınan dosyaları eski yerlerine geri koyar (yarım kalan kurtarmada)."""
+    for target, original in reversed(moved):
+        try:
+            Path(original).unlink(missing_ok=True)
+            target.replace(original)
+        except OSError:
+            log.error("Dosya geri konamadı: %s", target)
+
+
+def _restore_or_start_fresh(db_path: Path, broken: Path) -> tuple[Database, str]:
     for candidate in list_backups(db_path):
         if not _is_healthy(candidate):
             continue

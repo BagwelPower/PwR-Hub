@@ -140,26 +140,18 @@ def _same_game(manual_dir: str, manual_exe: str, manual_is_exe: bool,
                store_dir: str, store_exe: str) -> bool:
     """Elle eklenmiş bir oyun, mağazadaki bir oyunla aynı mı? (yollar _norm'lanmış)
 
-    - Klasör olarak eklenen: klasörü mağaza oyununun klasörü ya da onun içi.
-    - Tek .exe olarak eklenen: kullanıcı o dosyayı bilerek seçmiştir; yalnızca
-      mağazanın çalıştırdığı dosyanın kendisiyse (mağaza exe bildirmiyorsa,
-      exe oyunun ana klasöründeyse) aynı oyun sayılır. Böylece oyun
-      klasöründeki araçlar (mod başlatıcısı, editör) ayrı kalır.
+    Aynı sayılır: klasörü mağaza oyununun klasörünün kendisiyse (tek .exe
+    olarak eklenmişse o exe oyunun ana klasöründeyse) ya da tam olarak
+    mağazanın çalıştırdığı dosyaysa. Alt klasörlerdeki araçlar (mod
+    başlatıcısı, editör) ayrı kalır; mağaza kaydı geniş bir klasörü gösterse
+    bile (ör. D:\\Games) altındaki başka oyunlar sahiplenilmez.
     """
     if not store_dir:
         return False
-    if manual_is_exe:
-        if store_exe:
-            return manual_exe == store_exe
-        return manual_dir == store_dir
-    return _inside(manual_dir, store_dir)
+    if manual_dir == store_dir:
+        return True
+    return manual_is_exe and bool(store_exe) and manual_exe == store_exe
 
-
-def _inside(path: str, folder: str) -> bool:
-    """`path`, `folder`ün kendisi ya da onun içinde mi? (ikisi de _norm'lanmış)"""
-    if not path or not folder:
-        return False
-    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 class Database:
@@ -312,7 +304,7 @@ class Database:
             """
             SELECT g.id, g.source_id, g.install_dir, g.exe_path, COALESCE(SUM(s.duration_s), 0) AS played
             FROM games g LEFT JOIN sessions s ON s.game_id = g.id
-            WHERE g.source = ? GROUP BY g.id
+            WHERE g.source = ? AND g.removed = 0 GROUP BY g.id
             """,
             (SOURCE_MANUAL,),
         ).fetchall()

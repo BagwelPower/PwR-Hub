@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -168,6 +170,7 @@ class OptimizePage(QScrollArea):
 
     def _show_sysinfo(self, info: sysinfo.SystemInfo) -> None:
         def row(label: str, value: str) -> str:
+            value = "<br>".join(html.escape(part) for part in value.split("\n"))
             return f"<tr><td style='padding-right:18px'>{label}</td><td style='color:{style.TEXT}'>{value}</td></tr>"
 
         cpu = info.cpu or "Bilinmiyor"
@@ -176,7 +179,7 @@ class OptimizePage(QScrollArea):
         gpus = ", ".join(
             g.name + (f" ({sysinfo.format_bytes(g.memory)})" if g.memory else "") for g in info.gpus
         ) or "Bilinmiyor"
-        disks = "<br>".join(
+        disks = "\n".join(
             f"{d.mount}  {sysinfo.format_bytes(d.total)} · %{round(d.free_ratio * 100)} boş" for d in info.disks
         ) or "Bilinmiyor"
         self._info.setText(
@@ -190,7 +193,7 @@ class OptimizePage(QScrollArea):
         )
         low = info.low_disks
         if low:
-            names = ", ".join(d.mount for d in low)
+            names = html.escape(", ".join(d.mount for d in low))
             self._disk_warning.setText(
                 f"<span style='color:{style.STATUS['warning']}'>●</span> <b>{names} diskinde yer azaldı.</b> "
                 "Disk dolmaya yaklaşınca Windows ve oyunlar yavaşlayabilir, güncellemeler inemeyebilir. "

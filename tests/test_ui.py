@@ -457,12 +457,15 @@ def test_break_reminder_in_main_window(window):
     window._db.set_setting(reminder.KEY, "60")
     window.check_breaks(start + timedelta(minutes=70))
     assert "Mola zamanı" in window._status.text() and window._breaks[hades.id] == 60
-    assert "1 saat süredir" in window._status.text()
+    assert "1 saat 10 dakika süredir" in window._status.text()   # gerçek süre yazılır
     window._status.setText("")
     window.check_breaks(start + timedelta(minutes=80))             # aynı saat için ikinci kez yok
     assert window._status.text() == ""
-    window._on_session_ended(hades.id, -1)
-    assert hades.id not in window._breaks
+    window._on_session_ended(hades.id, -1)                        # oyun çöktü...
+    window._running.add(hades.id)                                 # ...hemen yeniden açıldı (oturum sürer)
+    window._status.setText("")
+    window.check_breaks(start + timedelta(minutes=75))
+    assert window._status.text() == ""                            # aynı hatırlatma tekrar gelmez
 
 
 def test_report_copy_and_history_line(window):
@@ -546,3 +549,21 @@ def test_report_explains_cleaned_measurements(window):
     assert "zorlanma notu 57 (Zorlandı)" in dialog._report._text.text()
     assert not dialog._report._copy.isEnabled()
     dialog.close()
+
+
+def test_cancelled_launch_is_not_counted(window, monkeypatch):
+    def cancelled(game):
+        raise launcher.LaunchCancelled()
+
+    monkeypatch.setattr(launcher, "launch", cancelled)
+    game = window._proxy.index(0, 0).data(GAME_ROLE)
+    window._grid.clicked.emit(window._proxy.index(0, 0))
+    assert not window._db.get_game(game.id).last_launched_at and "başlatılıyor" not in window._status.text()
+
+
+def test_hardware_names_are_escaped(window, monkeypatch):
+    from pwrhub import sysinfo
+
+    page = window._optimize
+    page._show_sysinfo(sysinfo.SystemInfo(cpu="X", gpus=[sysinfo.Gpu("AMD Radeon R7 & R5 <Series>")]))
+    assert "AMD Radeon R7 &amp; R5 &lt;Series&gt;" in page._info.text()

@@ -189,7 +189,8 @@ def test_cancelled_uac_prompt_is_silent(tmp_path, monkeypatch):
         raise error
 
     monkeypatch.setattr(launcher.os, "startfile", cancelled, raising=False)
-    assert launcher.launch(game) is None                       # hata penceresi yok
+    with pytest.raises(launcher.LaunchCancelled):              # hata değil, "başlatılmadı" bilgisi
+        launcher.launch(game)
 
     def denied(*args):
         error = OSError("erişim engellendi")

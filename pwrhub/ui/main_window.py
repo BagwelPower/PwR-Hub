@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
         self._last_launch: dict[int, float] = {}
         self._filter = "all"
         self._update_thread: BackgroundJob | None = None
-        self._breaks: dict[int, float] = {}     # oyun -> son mola hatırlatmasının dakikası
+        self._breaks: dict[int, float] = {}     # oturum -> son mola hatırlatmasının dakikası
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
         self._dialogs: list[GameDialog] = []  # açık ayrıntı pencereleri
@@ -589,11 +589,15 @@ class MainWindow(QMainWindow):
             if session is None or game is None:
                 continue
             elapsed = (now - session.started_at).total_seconds() / 60
-            mark = reminder.due(elapsed, every, self._breaks.get(game_id, 0))
+            # Oturuma göre tutulur: oyun çöküp hemen yeniden açılırsa oturum
+            # devam eder ve aynı hatırlatma tekrar gönderilmez.
+            mark = reminder.due(elapsed, every, self._breaks.get(session.id, 0))
             if mark is None:
                 continue
-            self._breaks[game_id] = mark
-            title, text = reminder.message(game.name, mark)
+            if len(self._breaks) > 50:
+                self._breaks.clear()
+            self._breaks[session.id] = mark
+            title, text = reminder.message(game.name, elapsed)
             if self._tray is not None:
                 self._tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Information, 10_000)
             else:
@@ -601,7 +605,6 @@ class MainWindow(QMainWindow):
 
     def _on_session_ended(self, game_id: int, session_id: int) -> None:
         self._running.discard(game_id)
-        self._breaks.pop(game_id, None)
         self.reload_games()
         if self._pages.currentIndex() == 1:
             self._stats.refresh()
@@ -699,6 +702,9 @@ class MainWindow(QMainWindow):
         self._last_launch[game.id] = now
         try:
             launcher.launch(game)
+        except launcher.LaunchCancelled:
+            self._last_launch.pop(game.id, None)   # kullanıcı izin vermedi: başlatılmış sayma
+            return
         except launcher.LaunchError as exc:
             self._last_launch.pop(game.id, None)
             QMessageBox.warning(self, "Oyun başlatılamadı", str(exc))

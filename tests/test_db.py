@@ -208,7 +208,7 @@ def test_adoption_handles_subfolder_exe_and_multiple_rows(db, tmp_path):
 
     root = tmp_path / "The Witcher 3"
     game_exe = make_exe(root / "bin" / "x64" / "witcher3.exe")
-    launcher_exe = make_exe(root / "REDprelauncher.exe")
+    launcher_exe = make_exe(root / "Mods" / "skse_loader.exe")      # alt klasördeki araç
     db.add_manual_path(str(game_exe), "exe")
     db.add_manual_path(str(launcher_exe), "exe")
     db.sync_manual([scan_exe(game_exe), scan_exe(launcher_exe)])
@@ -266,3 +266,44 @@ def test_tool_inside_steam_game_folder_stays_in_library(db, tmp_path):
     names = sorted(g.name for g in db.list_games())
     # Alt klasördeki araç ayrı kalır; ana klasördeki exe Steam oyununun kendisi sayılır.
     assert names == ["Cyberpunk 2077", "REDprelauncher"]
+
+
+def test_same_game_rule_edge_cases(db, tmp_path):
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_EPIC, SOURCE_UBISOFT
+    from pwrhub.scanners.folder import scan_exe
+
+    # Epic: kullanıcı kök klasördeki başlatıcı exe'yi eklemiş, Epic alt klasördekini bildiriyor.
+    epic_dir = tmp_path / "Epic" / "Oyun"
+    root_exe = make_exe(epic_dir / "Oyun.exe")
+    shipping = make_exe(epic_dir / "Oyun" / "Binaries" / "Win64" / "Oyun-Win64-Shipping.exe")
+    db.add_manual_path(str(root_exe), "exe")
+    # Geniş klasör: bozuk bir Ubisoft kaydı tüm oyun klasörünü gösteriyor.
+    lib = tmp_path / "Games"
+    make_exe(lib / "A" / "a.exe")
+    make_exe(lib / "B" / "b.exe")
+    db.add_manual_path(str(lib), "folder")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert len(db.list_games()) == 3
+
+    db.sync_source(SOURCE_EPIC, [Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun", install_dir=str(epic_dir),
+                                      exe_path=str(shipping))])
+    db.sync_source(SOURCE_UBISOFT, [Game(source=SOURCE_UBISOFT, source_id="9", name="Yanlış", install_dir=str(lib))])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    games = sorted((g.source, g.name) for g in db.list_games())
+    assert games == [("epic", "Oyun"), ("manual", "A"), ("manual", "B"), ("ubisoft", "Yanlış")]
+    assert scan_exe(root_exe)  # dosya yerinde
+
+
+def test_removed_manual_row_is_not_adopted(db, tmp_path):
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+
+    folder = tmp_path / "Lib" / "Witcher"
+    make_exe(folder / "witcher.exe")
+    db.add_manual_path(str(tmp_path / "Lib"), "folder")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    db.set_removed(db.list_games()[0].id, True)
+    db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert [(g.source, g.name) for g in db.list_games()] == [(SOURCE_GOG, "The Witcher")]   # görünür

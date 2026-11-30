@@ -14,7 +14,7 @@ ONEDIR = os.environ.get("PWRHUB_ONEDIR") == "1"
 VERSION = re.search(r'__version__ = "([^"]+)"', Path("pwrhub/__init__.py").read_text()).group(1)
 
 # Windows'ta dosyaya sağ tık > Özellikler > Ayrıntılar'da görünen bilgiler
-numbers = tuple(int(n) for n in re.findall(r"\d+", VERSION)[:3]) + (0,)
+numbers = tuple(([int(n) for n in re.findall(r"\d+", VERSION)] + [0, 0, 0, 0])[:4])
 Path("build").mkdir(exist_ok=True)
 Path("build/version_info.txt").write_text(f"""VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=0x3f, flags=0x0, OS=0x40004,

@@ -232,3 +232,27 @@ def test_failed_backup_leaves_no_temp_file(tmp_path, monkeypatch):
     monkeypatch.setattr(backup.sqlite3, "connect", fake_connect)
     assert backup.backup_if_due(path, date(2026, 11, 2)) is False
     assert not list(backup.backups_dir(path).glob("*.tmp"))
+
+
+def test_unexpected_error_during_recovery_puts_file_back(tmp_path, monkeypatch):
+    path = tmp_path / "pwrhub.db"
+    path.write_bytes(b"bozuk")
+
+    def broken_listing(_path):
+        raise PermissionError("yedekler klasörüne erişilemiyor")
+
+    monkeypatch.setattr(backup, "list_backups", broken_listing)
+    with pytest.raises(backup.DatabaseUnavailable, match="kurtarılamadı"):
+        backup.open_database(path)
+    assert path.read_bytes() == b"bozuk"                        # dosya yerine kondu
+    assert not list(tmp_path.glob("pwrhub-bozuk-*"))           # sonraki açılışta yeniden denenecek
+
+
+def test_backups_are_single_files(tmp_path):
+    path = tmp_path / "pwrhub.db"
+    seeded_db(path)
+    target = backup.make_backup(path, date(2026, 11, 1))
+    conn = sqlite3.connect(target)
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+    conn.close()
+    assert not list(backup.backups_dir(path).glob("*-wal"))

@@ -20,6 +20,11 @@ class LaunchError(Exception):
     """Oyun başlatılamadığında, kullanıcıya gösterilecek mesajla fırlatılır."""
 
 
+class LaunchCancelled(Exception):
+    """Kullanıcı Windows'un yönetici izni penceresinde "Hayır" dedi; oyun
+    başlatılmadı ama bu bir hata değildir (mesaj gösterilmez)."""
+
+
 def _open_uri(uri: str) -> None:
     """Adresi işletim sisteminin varsayılan uygulamasıyla açar."""
     if sys.platform == "win32":
@@ -40,7 +45,7 @@ def _start_elevated(exe: Path, verb: str, args: str, cwd: str) -> None:
         os.startfile(str(exe), verb, args, cwd)  # noqa: S606
     except OSError as exc:
         if getattr(exc, "winerror", None) == _ERROR_CANCELLED:
-            return
+            raise LaunchCancelled() from exc
         raise LaunchError(f"Oyun yönetici olarak başlatılamadı:\n{exc}") from exc
 
 
