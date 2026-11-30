@@ -179,7 +179,8 @@ jobs:
           $before = Get-Date
           $app = Start-Process "$dir\PwRHub.exe" -ArgumentList "--selftest-update", "`"$dir\yeni\PwRHub.exe`"" -PassThru
           $null = $app.Handle
-          if (-not $app.WaitForExit(90000)) { Write-Host "Uygulama kapanmadı"; exit 1 }
+          if (-not $app.WaitForExit(90000)) { Write-Host "Uygulama kapanmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 60; exit 1 }
+          Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 15
           $new = Wait-Opened "$dir\PwRHub.exe" $before $app.Id
           if (-not $new) { Write-Host "Yeni sürüm açılmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
           if (Test-Path "$dir\yeni\PwRHub.exe") { Write-Host "İndirilen dosya yerine konmadı"; exit 1 }

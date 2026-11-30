@@ -150,8 +150,12 @@ _DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CR
 def _start(args: list[str]) -> None:
     """Programı doğrudan başlatır. (Gizli PowerShell kullanılmaz: virüs
     programları "indirilen dosyayı çalıştıran gizli PowerShell"i engelleyebiliyor.)"""
+    log.info("Güncelleme adımı başlatılıyor: %s", args)
     try:
-        subprocess.Popen(args, creationflags=_DETACHED, close_fds=True)
+        # Penceresiz uygulamada standart giriş/çıkış yoktur; açıkça boş verilmezse
+        # Windows "geçersiz tutamaç" hatası verebilir.
+        subprocess.Popen(args, creationflags=_DETACHED, close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as exc:
         raise UpdateError(tr("Güncelleme başlatılamadı: {exc}").format(exc=exc)) from exc
 
@@ -251,6 +255,7 @@ def apply(downloaded: Path, kind: str) -> None:
         install_after_exit(downloaded)
     elif kind == PORTABLE:
         current = Path(sys.executable)
+        log.info("Taşınabilir güncelleme: %s -> %s", downloaded, current)
         try:
             replace_portable(downloaded, current)
         except UpdateError:

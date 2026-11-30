@@ -140,7 +140,10 @@ def main() -> int:
         # Derleme sunucusu için: tek tıkla güncellemenin son adımını (indirilen
         # dosyayı uygulayıp kapanma) gerçek uygulamada dener.
         def _apply_test_update() -> None:
-            selfupdate.apply(Path(update_file), selfupdate.install_kind())
+            try:
+                selfupdate.apply(Path(update_file), selfupdate.install_kind())
+            except Exception:
+                logging.getLogger("pwrhub").exception("Güncelleme denemesi başarısız")
             window.quit()
         QTimer.singleShot(3000, _apply_test_update)
     elif "--selftest" in sys.argv:
