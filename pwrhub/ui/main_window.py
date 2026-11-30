@@ -36,13 +36,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import config, launcher, reminder, report, stats, updater
+from pwrhub import __version__, config, launcher, reminder, report, selfupdate, stats, updater
 from pwrhub.db import Database
+from pwrhub.i18n import percent as percent_text
 from pwrhub.i18n import tr
 from pwrhub.library import refresh_library
 from pwrhub.models import SOURCE_LABELS, Game
 from pwrhub.ui import style
-from pwrhub.ui.background import BackgroundJob
+from pwrhub.ui.background import BackgroundJob, ProgressJob
 from pwrhub.ui.covers import CoverCache
 from pwrhub.ui.game_dialog import GameDialog
 from pwrhub.ui.game_grid import (
@@ -100,6 +101,8 @@ class Banner(QFrame):
         layout.setSpacing(10)
         self.text = QLabel()
         self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.TextFormat.RichText)
+        self.text.setOpenExternalLinks(True)
         layout.addWidget(self.text, 1)
         self.yes = QPushButton()
         self.yes.setObjectName("primary")
@@ -114,10 +117,27 @@ class Banner(QFrame):
         self.text.setText(text)
         self.yes.setText(yes)
         self.no.setText(no)
+        self.yes.show()
+        self.no.show()
         for button, action in ((self.yes, on_yes), (self.no, on_no)):
             if self._wired:
                 button.clicked.disconnect()   # önceki soruya ait işlevi bırak
             button.clicked.connect(lambda _checked=False, a=action: (self.hide(), a and a()))
+        self._wired = True
+        self.show()
+
+    def message(self, text: str, button: str, action) -> None:
+        """Tek düğmeli (ya da düğmesiz) bilgi şeridi; düğmeye basılınca şerit
+        kapanmaz, yalnızca işlev çalışır (ör. indirmeyi durdurma)."""
+        self.text.setText(text)
+        self.yes.hide()
+        self.no.setVisible(bool(button))
+        self.no.setText(button)
+        if self._wired:
+            self.yes.clicked.disconnect()
+            self.no.clicked.disconnect()
+        self.yes.clicked.connect(lambda _checked=False: None)
+        self.no.clicked.connect(lambda _checked=False, a=action: a and a())
         self._wired = True
         self.show()
 
@@ -132,6 +152,8 @@ class MainWindow(QMainWindow):
         self._last_launch: dict[int, float] = {}
         self._filter = "all"
         self._update_thread: BackgroundJob | None = None
+        self._download: ProgressJob | None = None   # süren güncelleme indirmesi
+        self._download_cancelled = False
         self._breaks: dict[int, float] = {}     # oturum -> son mola hatırlatmasının dakikası
         self._monitor: MonitorThread | None = None
         self._running: set[int] = set()       # şu an açık olan oyunlar
@@ -382,6 +404,7 @@ class MainWindow(QMainWindow):
     def open_settings(self) -> None:
         dialog = SettingsDialog(self._db, self)
         dialog.libraryChanged.connect(self.start_scan)
+        dialog.updateCheckRequested.connect(lambda: self.check_for_updates(manual=True))
         dialog.exec()
 
     def _open_removed(self) -> None:
@@ -398,34 +421,110 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------ güncelleme denetimi
 
-    def check_for_updates(self) -> None:
+    def check_for_updates(self, manual: bool = False) -> None:
         """Zamanı geldiyse GitHub'da yeni sürüm var mı diye bakar. Açılışta ve
-        uygulama açık kaldıkça saatte bir çağrılır; asıl sıklığı updater belirler."""
-        if not updater.is_due(self._db) or self._update_thread is not None:
+        uygulama açık kaldıkça saatte bir çağrılır; asıl sıklığı updater belirler.
+        `manual`: kullanıcı Ayarlar'dan istedi; zamana bakılmaz, sonuç söylenir."""
+        if self._update_thread is not None or self._download is not None:
+            return
+        if not manual and not updater.is_due(self._db):
             return
         # GitHub'daki en son sürüm arka planda sorulur (ağ yavaşsa arayüz beklemez).
-        self._update_thread = BackgroundJob(lambda: updater.fetch_latest() or "", "surum-denetimi", self)
-        self._update_thread.done.connect(lambda latest: self._on_update_result(latest or ""))
+        self._update_thread = BackgroundJob(updater.fetch_release, "surum-denetimi", self)
+        self._update_thread.done.connect(lambda release: self._on_update_result(release, manual))
         self._update_thread.start()
 
-    def _on_update_result(self, latest: str) -> None:
+    def _on_update_result(self, release, manual: bool = False) -> None:
         if self._update_thread is not None:
             self._update_thread.deleteLater()
         self._update_thread = None
-        if not latest:
-            return   # ulaşılamadı; bir sonraki açılışta yeniden denenir
+        if isinstance(release, str):
+            release = selfupdate.Release(release) if release else None
+        if release is None:
+            if manual:
+                QMessageBox.information(self, tr("Güncelleme denetimi"),
+                                        tr("GitHub'a ulaşılamadı. İnternet bağlantını denetleyip yeniden dene."))
+            return   # ulaşılamadı; bir sonraki denetimde yeniden denenir
         updater.mark_checked(self._db)
-        if not updater.is_newer(latest):
+        if not updater.is_newer(release.tag):
+            if manual:
+                QMessageBox.information(self, tr("Güncelleme denetimi"),
+                                        tr("En güncel sürümü kullanıyorsun ({version}).").format(version=__version__))
             return
-        self._banner.ask(
-            tr('Yeni sürüm çıktı: <b>PwR Hub {latest}</b>').format(latest=latest),
-            tr("İndirme sayfasını aç"), tr("Sonra"),
-            lambda: QDesktopServices.openUrl(QUrl(updater.release_page(latest))),
-        )
-        if updater.should_notify(self._db, latest) and self._tray is not None:
+        self._offer_update(release)
+        if updater.should_notify(self._db, release.tag) and self._tray is not None:
             self._tray.showMessage(tr("PwR Hub güncellemesi var"),
                                    tr("{latest} sürümü yayınlandı. Ayrıntılar için PwR Hub'ı aç.").format(
-                                           latest=latest))
+                                           latest=release.tag))
+
+    def _offer_update(self, release) -> None:
+        page = updater.release_page(release.tag)
+        text = tr('Yeni sürüm çıktı: <b>PwR Hub {latest}</b>').format(latest=release.tag)
+        text += f" · <a href='{page}' style='color:{style.ACCENT}'>{tr('Neler yeni?')}</a>"
+        kind = selfupdate.install_kind()
+        asset = selfupdate.asset_for(release, kind)
+        if asset is None:
+            # Kaynak koddan çalışıyor ya da sürümde uygun dosya yok: sayfayı aç.
+            self._banner.ask(text, tr("İndirme sayfasını aç"), tr("Sonra"),
+                             lambda: QDesktopServices.openUrl(QUrl(page)))
+            return
+        self._banner.ask(text, tr("Güncelle"), tr("Sonra"),
+                         lambda: self._start_update(release, asset, kind))
+
+    def _start_update(self, release, asset, kind: str) -> None:
+        if self._running and QMessageBox.question(
+                self, tr("Güncellensin mi?"),
+                tr("Şu an bir oyun açık. Güncelleme için PwR Hub kapanıp yeniden açılır; oyun "
+                   "kapanmaz ama oturumun kalanı kaydedilmez. Şimdi güncellensin mi?")
+        ) != QMessageBox.StandardButton.Yes:
+            self._offer_update(release)
+            return
+        self._download_cancelled = False
+
+        def job(report):
+            try:
+                return selfupdate.download(asset, selfupdate.download_dir(), report,
+                                           lambda: self._download_cancelled)
+            except selfupdate.UpdateCancelled:
+                return None
+            except selfupdate.UpdateError as exc:
+                return exc
+
+        title = tr("PwR Hub {latest} indiriliyor…").format(latest=release.tag)
+        self._banner.message(title, tr("Vazgeç"), self._cancel_download)
+        self._download = ProgressJob(job, "guncelleme-indirme", self)
+        self._download.progress.connect(
+            lambda percent: self._banner.text.setText(f"{title} {percent_text(percent)}"))
+        self._download.done.connect(lambda result: self._on_downloaded(release, kind, result))
+        self._download.start()
+
+    def _cancel_download(self) -> None:
+        self._download_cancelled = True
+
+    def _on_downloaded(self, release, kind: str, result) -> None:
+        if self._download is not None:
+            self._download.deleteLater()
+        self._download = None
+        if result is None:
+            if not self._download_cancelled:
+                self._show_update_error(release, tr("Güncelleme indirilemedi."))
+            else:
+                self._offer_update(release)
+            return
+        if isinstance(result, Exception):
+            self._show_update_error(release, str(result))
+            return
+        try:
+            selfupdate.apply(result, kind)
+        except (selfupdate.UpdateError, OSError) as exc:
+            self._show_update_error(release, str(exc))
+            return
+        self._banner.message(tr("Güncelleniyor; PwR Hub birkaç saniye içinde yeniden açılacak…"), "", None)
+        QTimer.singleShot(500, self.quit)
+
+    def _show_update_error(self, release, message: str) -> None:
+        self._banner.ask(message, tr("İndirme sayfasını aç"), tr("Kapat"),
+                         lambda: QDesktopServices.openUrl(QUrl(updater.release_page(release.tag))))
 
     # ------------------------------------------------------ sistem tepsisi
 

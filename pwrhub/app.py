@@ -9,7 +9,7 @@ from logging.handlers import RotatingFileHandler
 from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from pwrhub import backup, config, crash, i18n, single_instance
+from pwrhub import backup, config, crash, i18n, selfupdate, single_instance
 from pwrhub.i18n import tr
 from pwrhub.ui import style
 from pwrhub.ui.icon import app_icon
@@ -88,6 +88,7 @@ def main() -> int:
     if recovery_note:
         QTimer.singleShot(300, lambda: QMessageBox.warning(window, tr("Veritabanı kurtarıldı"), recovery_note))
     backup.backup_in_background(db_path)   # günde bir yedek
+    selfupdate.cleanup_old()   # önceki güncellemeden kalan dosyalar
     # Windows açılışında "--minimized" ile başlar: pencere açılmaz, tepside bekler.
     if not ("--minimized" in sys.argv and window.has_tray):
         window.show()

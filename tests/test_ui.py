@@ -675,3 +675,36 @@ def test_square_store_logo_is_drawn_as_icon(window, tmp_path, monkeypatch):
     game = Game(source="xbox", source_id="x", name="Sky Racer", cover_path=str(path))
     pixmap = CoverCache().get(game)
     assert not pixmap.isNull() and drawn == [True]     # kırpılmadı, simge olarak çizildi
+
+
+def test_one_click_update_flow(window, monkeypatch):
+    from pwrhub import selfupdate
+
+    release = selfupdate.Release("v99.0.0", installer=selfupdate.Asset(
+        "PwRHub-Kurulum-99.0.0.exe", selfupdate.DOWNLOAD_PREFIX + "v99.0.0/PwRHub-Kurulum-99.0.0.exe", 3))
+    monkeypatch.setattr(selfupdate, "install_kind", lambda: selfupdate.INSTALLED)
+    window._on_update_result(release)
+    assert window._banner.yes.text() == "Güncelle" and "Neler yeni" in window._banner.text.text()
+
+    applied, quits = [], []
+    monkeypatch.setattr(selfupdate, "download", lambda asset, folder, report, cancelled: (report(50), "kurulum.exe")[1])
+    monkeypatch.setattr(selfupdate, "apply", lambda path, kind: applied.append((path, kind)))
+    monkeypatch.setattr(window, "quit", lambda: quits.append(1))
+    window._banner.yes.click()
+    for _ in range(50):
+        QApplication.processEvents()
+        if window._download is None:
+            break
+        import time
+        time.sleep(0.02)
+    assert applied == [("kurulum.exe", selfupdate.INSTALLED)]
+    assert "yeniden açılacak" in window._banner.text.text()
+
+    # İndirme hatası: kullanıcıya söylenir ve indirme sayfası önerilir.
+    window._on_downloaded(release, selfupdate.INSTALLED, selfupdate.UpdateError("Güncelleme indirilemedi: ağ yok"))
+    assert "ağ yok" in window._banner.text.text() and window._banner.yes.text() == "İndirme sayfasını aç"
+
+    # Kaynak koddan çalışırken (exe değil) yalnızca sayfa açılır.
+    monkeypatch.setattr(selfupdate, "install_kind", lambda: "")
+    window._on_update_result(release)
+    assert window._banner.yes.text() == "İndirme sayfasını aç"

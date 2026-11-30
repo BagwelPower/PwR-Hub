@@ -39,6 +39,22 @@ def is_newer(latest: str, current: str = __version__) -> bool:
     return padded(latest) > padded(current)
 
 
+def fetch_release(timeout: float = 6.0):
+    """GitHub'daki en son sürüm ve indirilebilir dosyaları; ulaşılamazsa None."""
+    from pwrhub.selfupdate import parse_release
+
+    request = urllib.request.Request(RELEASES_API, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": f"PwRHub/{__version__}",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None   # internet yok, GitHub'a ulaşılamadı ya da yanıt bozuk
+    return parse_release(data)
+
+
 def fetch_latest(timeout: float = 6.0) -> str | None:
     """GitHub'daki en son sürümün numarası (ör. 'v0.3.0'); ulaşılamazsa None."""
     request = urllib.request.Request(RELEASES_API, headers={

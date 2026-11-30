@@ -4,6 +4,7 @@
 
 - **İngilizce arayüz:** *Ayarlar → Genel → Dil / Language*. Varsayılan dil Windows'un dilidir.
 - **EA app**, **Battle.net** ve **Xbox / Microsoft Store** (Game Pass dahil) oyunları kendiliğinden bulunur; kütüphanede filtreleri var.
+- **Tek tıkla güncelleme:** yeni sürüm çıkınca *Güncelle*'ye basman yeterli; indirilir, doğrulanır, kurulur ve PwR Hub yeniden açılır (kurulan ve taşınabilir sürümde).
 - **Güncelleme bildirimi** artık varsayılan olarak açık ve PwR Hub açık kaldıkça 6 saatte bir denetleniyor; yeni sürümde pencerede şerit, pencere kapalıysa bir kez bildirim çıkar. *Ayarlar*'dan kapatılabilir.
 - **FPS ve kare süresi ölçümü** (PresentMon): ortalama FPS, %1 düşük FPS, takılma kareleri,
   raporda FPS grafiği ve en sert düşüşün sebebi. *Ayarlar → FPS ölçümü*'nden açılıp kapatılır.

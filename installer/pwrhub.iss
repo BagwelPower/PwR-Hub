@@ -59,8 +59,15 @@ Name: "{autodesktop}\PwR Hub"; Filename: "{app}\PwRHub.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\PwRHub.exe"; Description: "{cm:LaunchProgram,PwR Hub}"; Flags: nowait postinstall skipifsilent
+; PwR Hub'ın kendi güncellemesi (/PWRHUBUPDATE=1 ile sessiz kurulum): bitince yeniden aç.
+Filename: "{app}\PwRHub.exe"; Flags: nowait; Check: IsPwRHubUpdate
 
 [Code]
+function IsPwRHubUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:PWRHUBUPDATE|0}') = '1';
+end;
+
 // Kaldırılırken "Windows açılınca başlat" kaydını da temizle; ama yalnızca bu
 // kuruluma aitse (taşınabilir PwRHub.exe'nin kaydına dokunma).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

@@ -52,6 +52,7 @@ def _note(text: str) -> QLabel:
 
 class SettingsDialog(QDialog):
     libraryChanged = Signal()   # kaldırılan oyun geri getirildi ya da klasör listesi değişti
+    updateCheckRequested = Signal()   # "Şimdi denetle" düğmesi
 
     def __init__(self, db: Database, parent=None):
         super().__init__(parent)
@@ -89,7 +90,13 @@ class SettingsDialog(QDialog):
         self.updates = QCheckBox(tr("Yeni sürüm çıkınca haber ver"))
         self.updates.setChecked(updater.enabled(db))
         self.updates.toggled.connect(lambda on: updater.set_enabled(db, on))
-        general.body.addWidget(self.updates)
+        row = QHBoxLayout()
+        row.addWidget(self.updates)
+        check_now = QPushButton(tr("Şimdi denetle"))
+        check_now.clicked.connect(self.updateCheckRequested.emit)
+        row.addWidget(check_now)
+        row.addStretch(1)
+        general.body.addLayout(row)
         general.body.addWidget(_note(tr("Açıksa 6 saatte bir GitHub'a yalnızca \"en son sürüm hangisi\" diye "
                                         "sorulur; hiçbir kişisel veri gönderilmez.")))
 

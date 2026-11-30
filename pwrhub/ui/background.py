@@ -17,6 +17,36 @@ from PySide6.QtCore import QObject, Signal
 log = logging.getLogger(__name__)
 
 
+class ProgressJob(QObject):
+    """BackgroundJob gibi; iş ayrıca ilerleme bildirir. `job(report)` çağrılır,
+    `report(yüzde)` her çağrıldığında `progress` sinyali gönderilir."""
+
+    progress = Signal(int)
+    done = Signal(object)
+
+    def __init__(self, job: Callable[[Callable[[int], None]], Any], name: str, parent: QObject | None = None):
+        super().__init__(parent)
+        self._job = job
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _emit(self, signal, value) -> None:
+        try:
+            signal.emit(value)
+        except RuntimeError:
+            pass   # pencere bu arada kapatıldı
+
+    def _run(self) -> None:
+        result = None
+        try:
+            result = self._job(lambda percent: self._emit(self.progress, percent))
+        except Exception:
+            log.exception("Arka plan işi başarısız: %s", self._thread.name)
+        self._emit(self.done, result)
+
+
 class BackgroundJob(QObject):
     """`job` işlevini arka planda çalıştırır; bitince `done(sonuç)` sinyali verir.
 

@@ -131,12 +131,49 @@ jobs:
           Write-Host "Kurulan uygulama çıkış kodu: $($app.ExitCode) ($([int]$watch.Elapsed.TotalSeconds) sn, 4 sn'si bekleme)"
           if ($app.ExitCode -ne 0) { Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log"; exit 1 }
 
+          # Tek tıkla güncelleme: sessiz kurulum bitince PwR Hub kendiliğinden açılmalı.
+          $p = Start-Process $setup -ArgumentList "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/PWRHUBUPDATE=1" -PassThru -Wait
+          Write-Host "Güncelleme kurulumu çıkış kodu: $($p.ExitCode)"
+          $opened = $null
+          foreach ($i in 1..30) {
+            $opened = Get-Process PwRHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" }
+            if ($opened) { break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $opened) { Write-Host "Güncellemeden sonra PwR Hub açılmadı"; exit 1 }
+          Write-Host "Güncellemeden sonra PwR Hub yeniden açıldı."
+          $opened | Stop-Process -Force
+          Start-Sleep -Seconds 2
+
           $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru -Wait
           Start-Sleep -Seconds 5   # kaldırıcı kendini kopyalayıp bitirir
           if (Test-Path "$dir\PwRHub.exe") { Write-Host "Kaldırılmadı"; exit 1 }
           if (Test-Path $menu) { Write-Host "Kısayol kaldı"; exit 1 }
           if (-not (Test-Path "$env:PWRHUB_DATA_DIR\pwrhub.db")) { Write-Host "Kullanıcı verisi silinmemeliydi"; exit 1 }
           Write-Host "Kurulum ve kaldırma sorunsuz; kullanıcı verisi korundu."
+
+      - name: Taşınabilir dosya çalışırken yenisiyle değiştirilebiliyor mu
+        shell: pwsh
+        env:
+          PWRHUB_DATA_DIR: ${{ runner.temp }}\pwrhub-tasinabilir-guncelleme
+          PYTHONIOENCODING: utf-8
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "tasinabilir"
+          New-Item -ItemType Directory -Force "$dir\yeni" | Out-Null
+          Copy-Item dist\PwRHub.exe "$dir\PwRHub.exe"
+          Copy-Item dist\PwRHub.exe "$dir\yeni\PwRHub.exe"
+          $app = Start-Process "$dir\PwRHub.exe" -ArgumentList "--selftest" -PassThru
+          Start-Sleep -Seconds 2
+          python -c "import sys; from pathlib import Path; from pwrhub import selfupdate; d = Path(sys.argv[1]); selfupdate.replace_portable(d / 'yeni' / 'PwRHub.exe', d / 'PwRHub.exe'); print('değiştirildi')" $dir
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $app.WaitForExit(60000) | Out-Null
+          if (-not (Test-Path "$dir\PwRHub.exe.old")) { Write-Host "eski dosya yok"; exit 1 }
+          $new = Start-Process "$dir\PwRHub.exe" -ArgumentList "--selftest" -PassThru
+          $null = $new.Handle
+          if (-not $new.WaitForExit(120000)) { $new.Kill(); exit 1 }
+          if ($new.ExitCode -ne 0) { exit 1 }
+          if (Test-Path "$dir\PwRHub.exe.old") { Write-Host "eski dosya açılışta silinmedi"; exit 1 }
+          Write-Host "Taşınabilir güncelleme sorunsuz."
 
       - name: Sürümü yayınla
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

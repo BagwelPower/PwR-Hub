@@ -276,6 +276,29 @@ CATALOG = {
     "İndirme sayfasını aç": "Open download page",
     "Sonra": "Later",
     "PwR Hub güncellemesi var": "PwR Hub update available",
+    "Güncelle": "Update",
+    "Neler yeni?": "What's new?",
+    "Güncelleme denetimi": "Update check",
+    "GitHub'a ulaşılamadı. İnternet bağlantını denetleyip yeniden dene.":
+        "GitHub could not be reached. Check your internet connection and try again.",
+    "En güncel sürümü kullanıyorsun ({version}).": "You are using the latest version ({version}).",
+    "Güncellensin mi?": "Update now?",
+    "Şu an bir oyun açık. Güncelleme için PwR Hub kapanıp yeniden açılır; oyun kapanmaz ama oturumun kalanı kaydedilmez. Şimdi güncellensin mi?":
+        "A game is running. To update, PwR Hub closes and reopens; the game keeps running but the rest of the session is not recorded. Update now?",
+    "PwR Hub {latest} indiriliyor…": "Downloading PwR Hub {latest}…",
+    "Güncelleme indirilemedi.": "The update could not be downloaded.",
+    "Güncelleniyor; PwR Hub birkaç saniye içinde yeniden açılacak…": "Updating; PwR Hub will reopen in a few seconds…",
+    "Şimdi denetle": "Check now",
+    "Güncelleme dosyasının adresi geçersiz.": "The update file address is invalid.",
+    "Güncelleme indirilemedi: {exc}": "The update could not be downloaded: {exc}",
+    "İndirilen dosya eksik geldi. Bağlantını denetleyip yeniden dene.":
+        "The downloaded file is incomplete. Check your connection and try again.",
+    "İndirilen dosya doğrulanamadı (özet uyuşmuyor); kurulmadı.":
+        "The downloaded file could not be verified (checksum mismatch); it was not installed.",
+    "PwR Hub'ın bulunduğu klasöre yazılamıyor; yeni sürümü indirme sayfasından elle indirebilirsin.\n{exc}":
+        "PwR Hub's folder is not writable; you can download the new version manually from the download page.\n{exc}",
+    "Yeni dosya yerine konamadı: {exc}": "The new file could not be put in place: {exc}",
+    "Bu kopya kendini güncelleyemiyor.": "This copy cannot update itself.",
     "{latest} sürümü yayınlandı. Ayrıntılar için PwR Hub'ı aç.": "Version {latest} is out. Open PwR Hub for details.",
     "Son oynananlar": "Recently played",
     "PwR Hub'ı göster": "Show PwR Hub",

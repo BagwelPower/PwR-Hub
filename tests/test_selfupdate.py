@@ -1,0 +1,118 @@
+"""Tek tıkla güncelleme: sürüm bilgisi, indirme ve doğrulama, dosya değiştirme."""
+
+import hashlib
+import io
+
+import pytest
+
+from pwrhub import selfupdate
+
+BASE = selfupdate.DOWNLOAD_PREFIX + "v9.0.0/"
+
+
+def release_json(digest=True):
+    body = b"yeni kurulum"
+    return {
+        "tag_name": "v9.0.0",
+        "assets": [
+            {"name": "PwRHub-Kurulum-9.0.0.exe", "browser_download_url": BASE + "PwRHub-Kurulum-9.0.0.exe",
+             "size": len(body), "digest": "sha256:" + hashlib.sha256(body).hexdigest() if digest else None},
+            {"name": "PwRHub.exe", "browser_download_url": BASE + "PwRHub.exe", "size": 5},
+            {"name": "PwRHub.exe", "browser_download_url": "https://kotu.example/PwRHub.exe", "size": 5},
+        ],
+    }
+
+
+def test_parse_release_keeps_only_project_downloads():
+    release = selfupdate.parse_release(release_json())
+    assert release.tag == "v9.0.0"
+    assert release.installer.name == "PwRHub-Kurulum-9.0.0.exe" and len(release.installer.sha256) == 64
+    assert release.portable.url == BASE + "PwRHub.exe"          # başka siteden gelen dosya yok sayıldı
+    assert selfupdate.parse_release({"assets": []}) is None
+    assert selfupdate.parse_release("bozuk") is None
+    assert selfupdate.asset_for(release, selfupdate.INSTALLED) is release.installer
+    assert selfupdate.asset_for(release, selfupdate.PORTABLE) is release.portable
+    assert selfupdate.asset_for(release, "") is None
+
+
+def test_install_kind(tmp_path):
+    exe = tmp_path / "PwR Hub" / "PwRHub.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"x")
+    assert selfupdate.install_kind(str(exe)) == selfupdate.PORTABLE
+    (exe.parent / "unins000.exe").write_bytes(b"x")
+    assert selfupdate.install_kind(str(exe)) == selfupdate.INSTALLED
+    assert selfupdate.install_kind() == ""      # testler kaynak koddan çalışır: kendini güncellemez
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def fake_download(monkeypatch, body: bytes):
+    monkeypatch.setattr(selfupdate.urllib.request, "urlopen", lambda request, timeout: FakeResponse(body))
+
+
+def test_download_verifies_size_and_checksum(tmp_path, monkeypatch):
+    asset = selfupdate.parse_release(release_json()).installer
+    fake_download(monkeypatch, b"yeni kurulum")
+    seen = []
+    path = selfupdate.download(asset, tmp_path, seen.append)
+    assert path.read_bytes() == b"yeni kurulum" and seen[-1] == 100
+
+    fake_download(monkeypatch, b"yeni kurulu")                       # eksik
+    with pytest.raises(selfupdate.UpdateError, match="eksik"):
+        selfupdate.download(asset, tmp_path / "b")
+    fake_download(monkeypatch, b"YENI KURULUM")                      # aynı boy, farklı içerik
+    with pytest.raises(selfupdate.UpdateError, match="doğrulanamadı"):
+        selfupdate.download(asset, tmp_path / "c")
+    assert not list((tmp_path / "c").iterdir())                       # yarım dosya kalmaz
+
+    def offline(request, timeout):
+        raise OSError("ağ yok")
+    monkeypatch.setattr(selfupdate.urllib.request, "urlopen", offline)
+    with pytest.raises(selfupdate.UpdateError, match="ağ yok"):
+        selfupdate.download(asset, tmp_path / "d")
+
+    fake_download(monkeypatch, b"yeni kurulum")
+    with pytest.raises(selfupdate.UpdateCancelled):
+        selfupdate.download(asset, tmp_path / "e", cancelled=lambda: True)
+    bad = selfupdate.Asset("x.exe", "https://kotu.example/x.exe", 1)
+    with pytest.raises(selfupdate.UpdateError):
+        selfupdate.download(bad, tmp_path / "f")
+
+
+def test_replace_portable_and_cleanup(tmp_path):
+    current = tmp_path / "PwRHub.exe"
+    current.write_bytes(b"eski")
+    new = tmp_path / "indirilen" / "PwRHub.exe"
+    new.parent.mkdir()
+    new.write_bytes(b"yeni")
+    selfupdate.replace_portable(new, current)
+    assert current.read_bytes() == b"yeni" and (tmp_path / "PwRHub.exe.old").read_bytes() == b"eski"
+    selfupdate.cleanup_old(str(current))
+    assert not (tmp_path / "PwRHub.exe.old").exists() and current.exists()
+
+
+def test_replace_portable_restores_old_file_on_failure(tmp_path):
+    current = tmp_path / "PwRHub.exe"
+    current.write_bytes(b"eski")
+    with pytest.raises(selfupdate.UpdateError):
+        selfupdate.replace_portable(tmp_path / "olmayan.exe", current)
+    assert current.read_bytes() == b"eski"
+
+
+def test_installer_runs_silently_after_exit(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    selfupdate.apply(tmp_path / "PwRHub-Kurulum-9.0.0.exe", selfupdate.INSTALLED)
+    script = calls[0][-1]
+    assert calls[0][0] == "powershell.exe" and f"Wait-Process -Id {selfupdate.os.getpid()}" in script
+    assert "'/SILENT'" in script and "'/PWRHUBUPDATE=1'" in script and "PwRHub-Kurulum-9.0.0.exe" in script
+    with pytest.raises(selfupdate.UpdateError):
+        selfupdate.apply(tmp_path / "x", "")
+    assert selfupdate._ps_quote("C:\\Can'ın\\a.exe") == "'C:\\Can''ın\\a.exe'"

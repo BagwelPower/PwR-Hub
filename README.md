@@ -138,10 +138,14 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 - Oynama geçmişini **CSV** olarak dışa aktarma (Excel'de doğrudan açılır).
 - Eski oturumların ayrıntılı performans ölçümlerini silerek yer açma; oynama
   süreleri ve zorlanma notları korunur.
-- **Güncelleme bildirimi:** GitHub'da yeni sürüm yayınlanınca pencerenin üstünde
-  (pencere kapalıysa bildirim alanında) haber verir ve o sürümün indirme
-  sayfasını açar; hiçbir şeyi kendiliğinden indirmez. PwR Hub açık kaldıkça
-  6 saatte bir denetlenir; *Ayarlar*'dan kapatılabilir.
+- **Tek tıkla güncelleme:** GitHub'da yeni sürüm yayınlanınca pencerenin üstünde
+  (pencere kapalıysa bildirim alanında) haber verir. **Güncelle**'ye basınca
+  yeni sürüm indirilir, boyutu ve SHA-256 özeti denetlenir, PwR Hub kapanıp
+  güncellenir ve kendiliğinden yeniden açılır; kütüphanen ve ayarların korunur.
+  Kurulan sürümde yeni kurulum dosyası sessizce çalıştırılır, taşınabilir
+  `PwRHub.exe`'de dosya yenisiyle değiştirilir. Kullanıcı basmadıkça hiçbir şey
+  indirilmez. PwR Hub açık kaldıkça 6 saatte bir denetlenir (*Ayarlar → Şimdi
+  denetle* ile hemen); denetim *Ayarlar*'dan kapatılabilir.
 
 ## Kurulum
 
@@ -381,7 +385,8 @@ pwrhub/
   boost.py          Oyun Modu: öncelikler ve güç planı (geri alınabilir)
   optimizer.py      Arka plan programlarını listeler, istenince kapatır
   autostart.py      Windows açılışında başlatma ayarı
-  updater.py        İsteğe bağlı yeni sürüm denetimi
+  updater.py        Yeni sürüm denetimi
+  selfupdate.py     Tek tıkla güncelleme: indirme, doğrulama, kurma
   export.py         Oynama geçmişini CSV'ye aktarır
   sysinfo.py        Donanım bilgisi ve disk doluluğu
   thermal.py        İşlemci sıcaklığı (deneysel)

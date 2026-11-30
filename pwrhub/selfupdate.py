@@ -1,0 +1,211 @@
+"""Tek tıkla güncelleme: yeni sürümü GitHub'dan indirir ve kurar.
+
+İki dağıtım biçimi vardır:
+  - Kurulan sürüm (kurulum sihirbazıyla, klasörde unins000.exe bulunur):
+    yeni kurulum dosyası indirilir; PwR Hub kapanınca sessizce çalıştırılır ve
+    bitince PwR Hub yeniden açılır. Kütüphane ve ayarlar korunur.
+  - Taşınabilir PwRHub.exe: yeni dosya indirilir, eski dosyanın adı
+    "PwRHub.exe.old" yapılıp yenisi yerine konur (Windows çalışan bir dosyanın
+    adının değiştirilmesine izin verir), PwR Hub kapanınca yenisi açılır.
+    Eski dosya yeni sürümün ilk açılışında silinir.
+
+Güvenlik: yalnızca bu projenin GitHub yayın sayfasındaki dosyalar indirilir;
+dosyanın boyutu ve (GitHub bildiriyorsa) SHA-256 özeti denetlenir. Kurulum
+kullanıcı "Güncelle"ye bastığında yapılır, asla kendiliğinden değil.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from pwrhub import __version__
+from pwrhub.i18n import tr
+
+log = logging.getLogger(__name__)
+
+DOWNLOAD_PREFIX = "https://github.com/BagwelPower/PwR-Hub/releases/download/"
+INSTALLED, PORTABLE = "installed", "portable"
+OLD_SUFFIX = ".old"
+_CHUNK = 256 * 1024
+
+
+class UpdateError(Exception):
+    """Güncelleme yapılamadı; mesaj kullanıcıya gösterilir."""
+
+
+class UpdateCancelled(Exception):
+    """Kullanıcı indirmeyi durdurdu."""
+
+
+@dataclass
+class Asset:
+    name: str
+    url: str
+    size: int
+    sha256: str = ""     # GitHub bildirmiyorsa boş
+
+
+@dataclass
+class Release:
+    tag: str
+    installer: Asset | None = None
+    portable: Asset | None = None
+
+
+def parse_release(data: object) -> Release | None:
+    """GitHub'ın "en son sürüm" yanıtından sürüm ve indirilebilir dosyalar."""
+    if not isinstance(data, dict) or not isinstance(data.get("tag_name"), str) or not data["tag_name"]:
+        return None
+    release = Release(tag=data["tag_name"])
+    for item in data.get("assets") or []:
+        if not isinstance(item, dict):
+            continue
+        name, url = str(item.get("name", "")), str(item.get("browser_download_url", ""))
+        if not url.startswith(DOWNLOAD_PREFIX):
+            continue   # başka bir yerden dosya indirilmez
+        digest = str(item.get("digest") or "")
+        asset = Asset(name, url, int(item.get("size") or 0),
+                      digest.split(":", 1)[1].lower() if digest.lower().startswith("sha256:") else "")
+        lower = name.lower()
+        if lower.startswith("pwrhub-kurulum-") and lower.endswith(".exe"):
+            release.installer = asset
+        elif lower == "pwrhub.exe":
+            release.portable = asset
+    return release
+
+
+def install_kind(executable: str | None = None) -> str:
+    """Bu kopya nasıl dağıtıldı? "installed", "portable" ya da "" (kaynak koddan
+    çalışıyor; kendini güncelleyemez)."""
+    if executable is None:
+        if not getattr(sys, "frozen", False) or sys.platform != "win32":
+            return ""
+        executable = sys.executable
+    exe = Path(executable)
+    return INSTALLED if (exe.parent / "unins000.exe").is_file() else PORTABLE
+
+
+def asset_for(release: Release, kind: str) -> Asset | None:
+    return release.installer if kind == INSTALLED else release.portable if kind == PORTABLE else None
+
+
+def download(asset: Asset, target_dir: Path, progress: Callable[[int], None] | None = None,
+             cancelled: Callable[[], bool] | None = None, timeout: float = 30.0) -> Path:
+    """Dosyayı indirir ve denetler; indirilen dosyanın yolunu döndürür."""
+    if not asset.url.startswith(DOWNLOAD_PREFIX):
+        raise UpdateError(tr("Güncelleme dosyasının adresi geçersiz."))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / asset.name
+    partial = target.with_name(target.name + ".part")
+    request = urllib.request.Request(asset.url, headers={"User-Agent": f"PwRHub/{__version__}"})
+    digest, received = hashlib.sha256(), 0
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response, open(partial, "wb") as handle:
+            while True:
+                if cancelled and cancelled():
+                    raise UpdateCancelled()
+                chunk = response.read(_CHUNK)
+                if not chunk:
+                    break
+                handle.write(chunk)
+                digest.update(chunk)
+                received += len(chunk)
+                if progress and asset.size:
+                    progress(min(int(received * 100 / asset.size), 100))
+    except UpdateCancelled:
+        partial.unlink(missing_ok=True)
+        raise
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        raise UpdateError(tr("Güncelleme indirilemedi: {exc}").format(exc=exc)) from exc
+    if asset.size and received != asset.size:
+        partial.unlink(missing_ok=True)
+        raise UpdateError(tr("İndirilen dosya eksik geldi. Bağlantını denetleyip yeniden dene."))
+    if asset.sha256 and digest.hexdigest() != asset.sha256:
+        partial.unlink(missing_ok=True)
+        raise UpdateError(tr("İndirilen dosya doğrulanamadı (özet uyuşmuyor); kurulmadı."))
+    os.replace(partial, target)
+    return target
+
+
+def download_dir() -> Path:
+    return Path(tempfile.gettempdir()) / "PwRHub-guncelleme"
+
+
+def _ps_quote(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _run_after_exit(command: str) -> None:
+    """PwR Hub kapanınca çalışacak komutu gizli bir PowerShell ile başlatır."""
+    script = f"Wait-Process -Id {os.getpid()} -Timeout 60 -ErrorAction SilentlyContinue; {command}"
+    subprocess.Popen(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+         "-Command", script],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0),
+        close_fds=True,
+    )
+
+
+def install_after_exit(installer: Path) -> None:
+    """Kurulum dosyasını PwR Hub kapandıktan sonra sessizce çalıştırır; kurulum
+    bitince PwR Hub kendiliğinden açılır (installer/pwrhub.iss: /PWRHUBUPDATE=1)."""
+    args = ",".join(_ps_quote(a) for a in ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/PWRHUBUPDATE=1"))
+    _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(installer))} -ArgumentList {args}")
+
+
+def replace_portable(new_exe: Path, current: Path) -> None:
+    """Taşınabilir dosyayı yenisiyle değiştirir. Hata olursa eski dosya yerinde kalır."""
+    old = current.with_name(current.name + OLD_SUFFIX)
+    try:
+        old.unlink(missing_ok=True)
+        current.rename(old)
+    except OSError as exc:
+        raise UpdateError(tr("PwR Hub'ın bulunduğu klasöre yazılamıyor; yeni sürümü indirme "
+                             "sayfasından elle indirebilirsin.\n{exc}").format(exc=exc)) from exc
+    try:
+        shutil.move(str(new_exe), str(current))
+    except OSError as exc:
+        old.rename(current)
+        raise UpdateError(tr("Yeni dosya yerine konamadı: {exc}").format(exc=exc)) from exc
+
+
+def restart_after_exit(exe: Path) -> None:
+    _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(exe))}")
+
+
+def cleanup_old(executable: str | None = None) -> None:
+    """Önceki güncellemeden kalan eski dosyayı ve indirilenleri siler."""
+    if executable is None:
+        if not getattr(sys, "frozen", False):
+            return
+        executable = sys.executable
+    old = Path(executable).with_name(Path(executable).name + OLD_SUFFIX)
+    for path in (old,):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            log.debug("Eski dosya silinemedi: %s", path)
+    shutil.rmtree(download_dir(), ignore_errors=True)
+
+
+def apply(downloaded: Path, kind: str) -> None:
+    """İndirilen güncellemeyi uygular. Ardından PwR Hub kapanmalıdır."""
+    if kind == INSTALLED:
+        install_after_exit(downloaded)
+    elif kind == PORTABLE:
+        current = Path(sys.executable)
+        replace_portable(downloaded, current)
+        restart_after_exit(current)
+    else:
+        raise UpdateError(tr("Bu kopya kendini güncelleyemiyor."))
