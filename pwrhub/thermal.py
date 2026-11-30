@@ -26,9 +26,11 @@ _ZONE_PRECISE = r"\Thermal Zone Information(*)\High Precision Temperature"   # K
 _ZONE = r"\Thermal Zone Information(*)\Temperature"                          # Kelvin
 
 MIN_C, MAX_C = 20.0, 115.0
-# Bu kadar ardışık okumada değer hiç değişmezse sahte sayılır (3 sn'lik
-# ölçümlerde yaklaşık 3 dakika; oyun sırasında gerçek sıcaklık oynar).
+# Düşük bir değer bu kadar ardışık okumada hiç değişmezse sahte sayılır (3 sn'lik
+# ölçümlerde yaklaşık 3 dakika). Sahte değerler genelde oda sıcaklığına yakındır
+# (ör. 27,8 °C); yük altında sabit duran gerçek bir 70 °C sahte sayılmaz.
 STUCK_READS = 60
+FAKE_BELOW_C = 35.0
 
 
 def zone_celsius(precise: list[tuple[str, float]], plain: list[tuple[str, float]]) -> float | None:
@@ -75,7 +77,7 @@ class CpuTempReader:
             return None
         self._same = self._same + 1 if value == self._last else 0
         self._last = value
-        if self._same >= STUCK_READS:
+        if self._same >= STUCK_READS and value < FAKE_BELOW_C:
             log.info("İşlemci sıcaklığı hiç değişmiyor (%.1f °C); sahte değer sayıldı.", value)
             self._stuck = True
             return None

@@ -131,6 +131,13 @@ def test_stuck_temperature_is_treated_as_fake():
     assert values[0] == 27.9 and values[-1] is None and not reader.available
 
 
+def test_steady_real_temperature_is_not_fake():
+    from pwrhub import thermal
+
+    reader = thermal.CpuTempReader(source=lambda: ([], [("z", 343.0)]))   # sabit 69,9 °C
+    assert all(reader.read() == 69.9 for _ in range(thermal.STUCK_READS * 2)) and reader.available
+
+
 def test_changing_temperature_keeps_reading():
     from pwrhub import thermal
 

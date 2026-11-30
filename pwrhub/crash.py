@@ -56,8 +56,24 @@ def handle(kind, value, trace) -> None:
         sys.__excepthook__(kind, value, trace)
         return
     log.critical("Beklenmeyen hata", exc_info=(kind, value, trace))
+    text = f"{kind.__name__}: {value}"
     try:
-        _notify(f"{kind.__name__}: {value}")
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication
+
+        if QApplication.instance() is not None:
+            # Pencere, hatayı veren işlemin (ör. bir çizim) ortasında değil,
+            # o işlem bittikten hemen sonra açılır.
+            QTimer.singleShot(0, lambda: _safe_notify(text))
+            return
+    except Exception:
+        pass
+    _safe_notify(text)
+
+
+def _safe_notify(text: str) -> None:
+    try:
+        _notify(text)
     except Exception:   # bildirim penceresi de hata verirse en azından günlükte kalsın
         log.exception("Hata penceresi gösterilemedi")
 

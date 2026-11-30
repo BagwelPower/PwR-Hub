@@ -7,7 +7,9 @@ Dosya yalnızca kullanıcının bilgisayarında durur.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
+from difflib import SequenceMatcher
 from datetime import datetime
 from pathlib import Path
 
@@ -137,21 +139,36 @@ def _norm(path: str) -> str:
     return os.path.normcase(os.path.normpath(path)).lower() if path else ""
 
 
-def _same_game(manual_dir: str, manual_exe: str, manual_is_exe: bool,
-               store_dir: str, store_exe: str) -> bool:
-    """Elle eklenmiş bir oyun, mağazadaki bir oyunla aynı mı? (yollar _norm'lanmış)
-
-    Aynı sayılır: klasörü mağaza oyununun klasörünün kendisiyse (tek .exe
-    olarak eklenmişse o exe oyunun ana klasöründeyse) ya da tam olarak
-    mağazanın çalıştırdığı dosyaysa. Alt klasörlerdeki araçlar (mod
-    başlatıcısı, editör) ayrı kalır; mağaza kaydı geniş bir klasörü gösterse
-    bile (ör. D:\\Games) altındaki başka oyunlar sahiplenilmez.
-    """
-    if not store_dir:
+def _similar_name(exe: str, game_name: str) -> bool:
+    """Exe'nin adı oyunun adına benziyor mu? ("Oyun.exe" ~ "Oyun"; "REDkit.exe" !~ "The Witcher 3")"""
+    stem = re.sub(r"[^a-z0-9]", "", os.path.splitext(os.path.basename(exe))[0].lower())
+    name = re.sub(r"[^a-z0-9]", "", game_name.lower())
+    if not stem or not name:
         return False
-    if manual_dir == store_dir:
-        return True
-    return manual_is_exe and bool(store_exe) and manual_exe == store_exe
+    return stem in name or name in stem or SequenceMatcher(None, stem, name).ratio() >= 0.6
+
+
+def _same_game(manual_dir: str, manual_exe: str, manual_is_exe: bool,
+               store_dir: str, store_exe: str, store_name: str) -> int:
+    """Elle eklenmiş bir oyun mağazadaki bir oyunla aynı mı? (yollar _norm'lanmış)
+
+    2 = kesin aynı: klasör olarak eklenmiş ve klasörü mağaza oyununun klasörü;
+        ya da tek .exe olarak eklenmiş ve tam olarak mağazanın çalıştırdığı
+        dosya (mağaza exe bildirmiyorsa: exe oyunun ana klasöründe).
+    1 = muhtemelen aynı: tek .exe, oyunun ana klasöründe ve adı oyunun adına
+        benziyor (ör. Epic'te kökteki başlatıcı "Oyun.exe").
+    0 = farklı: alt klasörlerdeki ya da adı benzemeyen araçlar (mod
+        başlatıcısı, editör, sunucu) ayrı kalır.
+    """
+    if not store_dir or manual_dir != store_dir:
+        if manual_is_exe and store_exe and manual_exe == store_exe:
+            return 2
+        return 0
+    if not manual_is_exe:
+        return 2
+    if not store_exe or manual_exe == store_exe:
+        return 2
+    return 1 if _similar_name(manual_exe, store_name) else 0
 
 
 
@@ -281,12 +298,12 @@ class Database:
                      g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
                 )
 
-    def _store_games(self) -> list[tuple[str, str]]:
-        """Kurulu mağaza oyunlarının (klasör, exe) ikilileri (_norm'lanmış)."""
+    def _store_games(self) -> list[tuple[str, str, str]]:
+        """Kurulu mağaza oyunlarının (klasör, exe, ad) üçlüleri (yollar _norm'lanmış)."""
         return [
-            (_norm(row["install_dir"]), _norm(row["exe_path"]))
+            (_norm(row["install_dir"]), _norm(row["exe_path"]), row["name"])
             for row in self.conn.execute(
-                "SELECT install_dir, exe_path FROM games WHERE source != ? AND installed = 1 "
+                "SELECT install_dir, exe_path, name FROM games WHERE source != ? AND installed = 1 "
                 "AND install_dir != ''", (SOURCE_MANUAL,))
         ]
 
@@ -320,15 +337,21 @@ class Database:
             store_dir, store_exe = _norm(g.install_dir), _norm(g.exe_path)
             if not store_dir or g.source_id in existing:
                 continue
-            candidates = [
-                r for r in rows if r["id"] not in taken and _same_game(
-                    _norm(r["install_dir"]), _norm(r["exe_path"]), r["source_id"] == _norm(r["exe_path"]),
-                    store_dir, store_exe)
+            scored = [
+                (_same_game(_norm(r["install_dir"]), _norm(r["exe_path"]),
+                            r["source_id"] == _norm(r["exe_path"]), store_dir, store_exe, g.name), r)
+                for r in rows if r["id"] not in taken
             ]
-            if not candidates:
+            certain = sorted((r for level, r in scored if level == 2), key=lambda r: r["played"], reverse=True)
+            probable = sorted((r for level, r in scored if level == 1), key=lambda r: r["played"], reverse=True)
+            if certain:
+                # Kesin aynı olan satırlar aynı oyunun kopyalarıdır: geçmişleri birleştirilir.
+                keep, others = certain[0], certain[1:]
+            elif probable:
+                keep, others = probable[0], []   # yalnızca biri taşınır, diğerleri ayrı kalır
+            else:
                 continue
-            candidates.sort(key=lambda r: r["played"], reverse=True)
-            keep, others = candidates[0], candidates[1:]
+            candidates = [keep, *others]
             self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
                               (source, g.source_id, keep["id"]))
             for other in others:   # aynı oyunun diğer elle eklenmiş kopyaları
@@ -347,7 +370,7 @@ class Database:
         for g in games:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
             is_exe = g.source_id == exe
-            if not any(_same_game(folder, exe, is_exe, s_dir, s_exe) for s_dir, s_exe in stores):
+            if not any(_same_game(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
                 unique.setdefault(g.source_id, g)
         self.sync_source(SOURCE_MANUAL, list(unique.values()))
 

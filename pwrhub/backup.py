@@ -202,6 +202,10 @@ def _restore_or_start_fresh(db_path: Path, broken: Path) -> tuple[Database, str]
     try:
         db = Database(db_path)
     except sqlite3.Error as exc:
+        # Yarım oluşturulan dosyalar kalmasın: bozuk dosya geri konunca bir
+        # sonraki açılışta onun üzerine işlenmesinler.
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(db_path) + suffix).unlink(missing_ok=True)
         raise DatabaseUnavailable(f"Yeni veritabanı da oluşturulamadı: {exc}") from exc
     return db, (
         "Veritabanı dosyası bozulmuştu ve kullanılabilir bir yedek bulunamadı. PwR Hub temiz "

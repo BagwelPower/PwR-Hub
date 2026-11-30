@@ -307,3 +307,37 @@ def test_removed_manual_row_is_not_adopted(db, tmp_path):
     db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(folder))])
     db.sync_manual(scan_manual(db.list_manual_paths()))
     assert [(g.source, g.name) for g in db.list_games()] == [(SOURCE_GOG, "The Witcher")]   # görünür
+
+
+def test_root_folder_tool_is_not_merged_into_store_game(db, tmp_path):
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_GOG
+
+    root = tmp_path / "Games" / "Witcher"
+    game_exe = make_exe(root / "witcher.exe")
+    editor = make_exe(root / "REDkit.exe")
+    db.add_manual_path(str(game_exe), "exe")
+    db.add_manual_path(str(editor), "exe")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    by_exe = {g.exe_path: g for g in db.list_games()}
+    for hour, exe, minutes in ((18, editor, 120), (21, game_exe, 30)):   # editör daha çok açılmış
+        sid = db.start_session(by_exe[str(exe)].id, datetime(2026, 11, 1, hour, 0))
+        db.touch_session(sid, datetime(2026, 11, 1, hour, minutes % 60, 0) if minutes < 60
+                         else datetime(2026, 11, 1, hour + minutes // 60, 0))
+    db.sync_source(SOURCE_GOG, [Game(source=SOURCE_GOG, source_id="1", name="The Witcher", install_dir=str(root),
+                                     exe_path=str(game_exe))])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    games = {g.source: g for g in db.list_games()}
+    assert games[SOURCE_GOG].id == by_exe[str(game_exe)].id and games[SOURCE_GOG].total_seconds == 1800
+    assert games["manual"].exe_path == str(editor) and games["manual"].total_seconds == 7200
+
+
+def test_similar_name_rule():
+    from pwrhub.db import _similar_name
+
+    assert _similar_name("d:\\epic\\oyun\\oyun.exe", "Oyun")
+    assert _similar_name("c:\\g\\witcher3.exe", "The Witcher 3")
+    assert not _similar_name("c:\\g\\redkit.exe", "The Witcher 3")
+    assert not _similar_name("c:\\g\\server.exe", "Hades")

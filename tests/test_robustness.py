@@ -108,6 +108,9 @@ def test_crash_handler_logs_and_notifies_once(monkeypatch, caplog):
         raise ValueError("deneme hatası")
     except ValueError:
         crash.handle(*sys.exc_info())
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is not None:
+        QApplication.processEvents()                 # pencere bir sonraki turda açılır
     assert "deneme hatası" in caplog.text and shown == ["ValueError: deneme hatası"]
 
 
@@ -256,3 +259,24 @@ def test_backups_are_single_files(tmp_path):
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     conn.close()
     assert not list(backup.backups_dir(path).glob("*-wal"))
+
+
+def test_failed_fresh_database_leaves_no_side_files(tmp_path, monkeypatch):
+    path = tmp_path / "pwrhub.db"
+    path.write_bytes(b"bozuk")
+    real_database = backup.Database
+    calls = []
+
+    def failing_database(p):
+        calls.append(p)
+        if len(calls) == 1:
+            return real_database(p)          # ilk deneme: bozuk dosya -> DatabaseError
+        Path(str(p) + "-wal").write_bytes(b"yarim")
+        raise sqlite3.OperationalError("database or disk is full")
+
+    from pathlib import Path
+    monkeypatch.setattr(backup, "Database", failing_database)
+    with pytest.raises(backup.DatabaseUnavailable):
+        backup.open_database(path)
+    assert path.read_bytes() == b"bozuk"
+    assert not Path(str(path) + "-wal").exists() and not Path(str(path) + "-shm").exists()
