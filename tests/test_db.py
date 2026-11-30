@@ -1,5 +1,6 @@
-import pytest
 import os
+
+import pytest
 
 from pwrhub.db import Database
 from pwrhub.library import refresh_library
