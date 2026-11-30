@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import psutil
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -220,13 +222,26 @@ class GameDialog(QDialog):
 
         # Oynanma özeti
         count = len(self._sessions)
-        total = sum(s.duration_s for s in self._sessions)
-        tiles = [StatTile(tr("Toplam süre")), StatTile(tr("Son oynanma")),
+        tracked = sum(s.duration_s for s in self._sessions)
+        # Mağaza (Steam) daha fazla süre kaydettiyse o gösterilir: PwR Hub
+        # kurulmadan önceki oynamalar da sayılsın.
+        from_store = game.platform_seconds > tracked
+        total = game.platform_seconds if from_store else tracked
+        last = self._sessions[0].ended_at if count else None
+        if game.platform_last_played:
+            try:
+                store_last = datetime.fromisoformat(game.platform_last_played)
+                last = store_last if last is None or store_last > last else last
+            except ValueError:
+                pass
+        tiles = [StatTile(tr("Toplam süre ({source} kaydı)").format(source=game.source_label)
+                          if from_store else tr("Toplam süre")),
+                 StatTile(tr("Son oynanma")),
                  StatTile(tr("Oturum sayısı")), StatTile(tr("Ortalama oturum"))]
         tiles[0].set_value(stats.format_duration(total))
-        tiles[1].set_value(stats.format_date(self._sessions[0].ended_at) if count else tr("Hiç"))
+        tiles[1].set_value(stats.format_date(last) if last else tr("Hiç"))
         tiles[2].set_value(str(count))
-        tiles[3].set_value(stats.format_duration(total / count) if count else "-")
+        tiles[3].set_value(stats.format_duration(tracked / count) if count else "-")
         layout.addWidget(tile_row(tiles))
 
         # İki sekme: genel bakış (grafikler) ve oturumlar (seçilen oturumun raporu)

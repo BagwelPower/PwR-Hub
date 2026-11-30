@@ -57,7 +57,7 @@ class RemoveGameDialog(QDialog):
 
         self.delete_history = QCheckBox(tr("Oynama geçmişini ve performans kayıtlarını da sil"))
         if game.session_count:
-            played = stats.format_duration(game.total_seconds)
+            played = stats.format_duration(game.tracked_seconds)
             self.delete_history.setToolTip(
                 tr('{session_count} oturum, toplam {played}. Bu işlem geri alınamaz.').format(
                         session_count=game.session_count, played=played))

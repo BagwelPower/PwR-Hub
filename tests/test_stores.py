@@ -24,6 +24,7 @@ def installed_dirs(monkeypatch):
     monkeypatch.setattr("pwrhub.scanners.ubisoft._exists", lambda path: True)
     monkeypatch.setattr("pwrhub.scanners.gog._exists", lambda path: True)
     monkeypatch.setattr("pwrhub.scanners.battlenet._exists", lambda path: True)
+    monkeypatch.setattr("pwrhub.scanners.riot._exists", lambda path: True)
 
 
 @pytest.fixture
@@ -391,3 +392,77 @@ def test_xbox_games_are_tracked_by_install_folder(fake_registry, tmp_path):
     matcher = GameMatcher([game])
     assert matcher.game_for(ProcInfo(5, "SkyRacer.exe", str(racer / "SkyRacer.exe"))) == game.id
     db.close()
+
+
+def test_scan_riot_games_and_launch_through_riot_client(fake_registry, tmp_path, monkeypatch):
+    from pwrhub.models import SOURCE_RIOT
+    from pwrhub.scanners.riot import launch_command, scan_riot
+
+    client = make_exe(tmp_path / "Riot Games" / "Riot Client" / "RiotClientServices.exe")
+    fake_registry[f"{UNINSTALL64}\\Riot Game valorant.live"] = {
+        "DisplayName": "VALORANT", "InstallLocation": "C:\\Riot Games\\VALORANT\\live",
+        "UninstallString": f'"{client}" --uninstall-product=valorant --uninstall-patchline=live'}
+    fake_registry[f"{UNINSTALL64}\\Riot Game league_of_legends.live"] = {
+        "DisplayName": "League of Legends", "InstallLocation": "C:\\Riot Games\\League of Legends",
+        "UninstallString": f'"{client}" --uninstall-product=league_of_legends --uninstall-patchline=live'}
+    fake_registry[f"{UNINSTALL64}\\Riot Game Riot_Client."] = {"DisplayName": "Riot Client",
+                                                              "UninstallString": f'"{client}" --uninstall'}
+    games = {g.source_id: g for g in scan_riot()}
+    assert set(games) == {"valorant.live", "league_of_legends.live"}
+    assert games["valorant.live"].name == "VALORANT" and not games["valorant.live"].exe_path
+    assert launch_command(games["valorant.live"].launch_uri) == (
+        str(client), "--launch-product=valorant --launch-patchline=live")
+
+    calls = []
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, cwd: calls.append((args, cwd)))
+    assert launcher.launch(Game(source=SOURCE_RIOT, source_id="valorant.live", name="VALORANT",
+                                launch_uri="riotclient:valorant.live")) is None
+    assert calls[0][0] == build_args(str(client), "--launch-product=valorant --launch-patchline=live")
+
+
+def test_scan_rockstar_uses_known_launch_files(fake_registry, tmp_path):
+    from pwrhub.scanners.rockstar import scan_rockstar
+
+    gta = tmp_path / "Rockstar Games" / "Grand Theft Auto V"
+    make_exe(gta / "GTA5.exe", size_kb=4096)
+    make_exe(gta / "PlayGTAV.exe")
+    other = tmp_path / "Rockstar Games" / "Yeni Oyun"
+    make_exe(other / "YeniOyun.exe")
+    steam_copy = tmp_path / "steamapps" / "common" / "Red Dead Redemption 2"
+    make_exe(steam_copy / "RDR2.exe")
+    uninstaller = '"C:\\Program Files\\Rockstar Games\\Launcher\\uninstall.exe"'
+    fake_registry[f"{UNINSTALL}\\GTA"] = {"DisplayName": "Grand Theft Auto V", "InstallLocation": str(gta),
+                                         "UninstallString": f"{uninstaller} -uninstall=gta5"}
+    fake_registry[f"{UNINSTALL}\\Yeni"] = {"DisplayName": "Yeni Oyun", "InstallLocation": str(other),
+                                          "UninstallString": f"{uninstaller} -uninstall=newgame"}
+    fake_registry[f"{UNINSTALL}\\RDR2"] = {"DisplayName": "Red Dead Redemption 2", "InstallLocation": str(steam_copy),
+                                          "UninstallString": f"{uninstaller} -uninstall=rdr2"}
+    fake_registry[f"{UNINSTALL}\\Launcher"] = {"DisplayName": "Rockstar Games Launcher",
+                                              "InstallLocation": str(tmp_path),
+                                              "UninstallString": f"{uninstaller}"}
+    games = {g.source_id: g for g in scan_rockstar()}
+    assert set(games) == {"gta5", "newgame"}                      # Steam kopyası ve başlatıcı yok
+    assert games["gta5"].exe_path == str(gta / "PlayGTAV.exe") and games["gta5"].launches_exe
+    assert games["newgame"].exe_path == str(other / "YeniOyun.exe")
+
+
+def test_scan_amazon_reads_install_database_read_only(tmp_path):
+    import sqlite3
+
+    from pwrhub.scanners.amazon import scan_amazon
+
+    game_dir = tmp_path / "Amazon Games" / "Library" / "Deniz Feneri"
+    game_dir.mkdir(parents=True)
+    database = tmp_path / "GameInstallInfo.sqlite"
+    conn = sqlite3.connect(database)
+    conn.execute("CREATE TABLE DbSet (Id TEXT, ProductTitle TEXT, InstallDirectory TEXT, Installed INTEGER)")
+    conn.executemany("INSERT INTO DbSet VALUES (?, ?, ?, ?)", [
+        ("amzn1.adg.product.1", "Deniz Feneri", str(game_dir), 1),
+        ("amzn1.adg.product.2", "Kaldırılmış", str(tmp_path / "yok"), 1),
+        ("amzn1.adg.product.3", "Kurulmamış", str(game_dir), 0),
+    ])
+    conn.commit()
+    conn.close()
+    games = scan_amazon(database)
+    assert [(g.name, g.launch_uri) for g in games] == [("Deniz Feneri", "amazon-games://play/amzn1.adg.product.1")]
+    assert scan_amazon(tmp_path / "bozuk.sqlite") == []

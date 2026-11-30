@@ -10,7 +10,7 @@ Windows için açık kaynaklı oyun başlatıcısı ve performans izleme aracı.
 available in Turkish and English (Settings → Language). [English summary below.](#in-english)*
 
 PwR Hub, farklı yerlerdeki oyunlarını (Steam, Epic Games, GOG, Ubisoft, EA app,
-Battle.net, kendi klasörlerin)
+Battle.net, Xbox, Riot, Rockstar, Amazon, kendi klasörlerin)
 tek bir kütüphanede toplar ve tek tıkla başlatır. Ne kadar oynadığını kaydeder,
 oyun sırasında bilgisayarının ne kadar zorlandığını ölçer ve oyun bitince
 takılmanın olası sebebini sade bir dille anlatır.
@@ -42,7 +42,9 @@ sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 
 - Oyunları kendiliğinden bulur: **Steam** (birden fazla diskteki kütüphaneler
   dahil), **Epic Games**, **GOG Galaxy**, **Ubisoft Connect**, **EA app**,
-  **Battle.net** ve **Xbox / Microsoft Store** (Game Pass dahil).
+  **Battle.net**, **Xbox / Microsoft Store** (Game Pass dahil), **Riot Games**
+  (VALORANT, League of Legends), **Rockstar Games Launcher** (GTA V, RDR2) ve
+  **Amazon Games**.
 - Elle eklediğin klasörlerdeki oyunları ya da tek tek seçtiğin `.exe` dosyalarını ekler.
   Önce elle eklediğin bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
 - Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir; kart boyutu
@@ -64,6 +66,9 @@ sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 - PwR Hub açıkken oyunların açılıp kapanmasını kendiliğinden fark eder; oyunu
   Steam'den ya da masaüstü kısayolundan açsan da oturum kaydedilir.
 - Her oyun için toplam süre, son oynanma, oturum sayısı ve ortalama oturum süresi.
+- **Steam'in kendi oynama süreleri** de okunur: PwR Hub'ı kurmadan önce
+  oynadığın saatler de görünür. İkisinden büyük olan gösterilir, süreler iki kez
+  sayılmaz. (Steam'in bilgisayardaki dosyasından okunur, internete çıkılmaz.)
 - İstatistikler sayfası: günlük (son 14 gün) ve haftalık (son 8 hafta) süre
   grafikleri, en çok oynanan oyunlar, toplam oynama süresi.
 
@@ -87,6 +92,12 @@ sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 - **Raporu kopyala** düğmesiyle rapor düz metin olarak panoya alınır (forumda ya
   da Discord'da yardım istemek için).
 - Deneysel olarak **işlemci sıcaklığı** da kaydedilir (aşağıda *Bilinen sınırlar*).
+- **Oyun sırasında uyarı:** ekran kartı 90°C, işlemci 95°C, bellek %95 ya da
+  ekran kartı belleği %98 seviyesini 20 saniyeden uzun aşarsa oyun bitmeden bir
+  Windows bildirimi gelir (aynı uyarı 10 dakikada bir en fazla). Bellek dolunca
+  en çok yer kaplayan programın adı da söylenir. *Ayarlar*'dan kapatılabilir.
+  Windows'un "oyun oynarken rahatsız etme" ayarı açıksa bildirim bildirim
+  merkezine düşer.
 - **FPS ve kare süresi:** oyunun ortalama FPS'i, %1 düşük FPS'i ve gözle
   görülen takılmalar (normalden çok uzun süren kareler) kaydedilir. Raporda
   FPS grafiği ve en sert FPS düşüşünün sebebi yer alır: *"En sert düşüş saat
@@ -372,7 +383,8 @@ pwrhub/
   vdf.py            Steam'in VDF/ACF dosya biçimi için ayrıştırıcı
   library.py        Bütün kaynakları tarayıp veritabanını günceller
   launcher.py       Oyun başlatma
-  scanners/         Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox ve klasör tarayıcıları
+  scanners/         Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox, Riot, Rockstar,
+                    Amazon ve klasör tarayıcıları
   registry.py       Windows kayıt defterini okuma (testlerde sahtesi kullanılır)
   cmdline.py        Komut satırı ayrıştırma ve kurma
   procscan.py       Çalışan programları ve sistem kullanımını okur (psutil)
@@ -393,6 +405,7 @@ pwrhub/
   fps.py            FPS ve kare süresi ölçümü (PresentMon)
   i18n.py           Arayüz dili; çeviriler locale/ klasöründe
   reminder.py       Mola hatırlatıcısı
+  alerts.py         Oyun sırasında aşırı ısınma / bellek uyarıları
   backup.py         Günlük yedek ve bozuk veritabanından kurtarma
   crash.py          Beklenmeyen hatalarda günlük ve kullanıcıya bilgi
   single_instance.py Tek kopya: ikinci açılış var olan pencereyi öne getirir
@@ -444,6 +457,9 @@ Sonraki fikirler:
 - [x] **1.1.0:** İngilizce arayüz
 - [x] **1.1.0:** EA app ve Battle.net oyunlarını bulma
 - [x] **1.1.0:** FPS ve kare süresi ölçümü (PresentMon)
+- [x] **1.2.0:** Riot Games, Rockstar Games ve Amazon Games oyunlarını bulma
+- [x] **1.2.0:** Steam'in oynama sürelerini içe aktarma
+- [x] **1.2.0:** oyun sırasında aşırı ısınma ve bellek dolması uyarısı
 - [ ] Oyun açıkken küçük bir ekran üstü FPS göstergesi (oyuna dokunmadan, ayrı pencere)
 - [x] **1.1.0:** Xbox / Microsoft Store (Game Pass) oyunlarını bulma
 - [x] **1.1.0:** güncelleme bildirimi varsayılan açık, 6 saatte bir denetim
@@ -457,7 +473,8 @@ mod tarama ve güvenlik özellikleri.
 PwR Hub is an open-source game launcher and performance monitor for Windows.
 
 - **Library:** finds Steam, Epic Games, GOG Galaxy, Ubisoft Connect, EA app,
-  Battle.net and Xbox / Microsoft Store games automatically; add any other game folder or `.exe` yourself.
+  Battle.net, Xbox / Microsoft Store, Riot, Rockstar and Amazon games automatically
+  (Steam play time recorded before installing PwR Hub is imported too); add any other game folder or `.exe` yourself.
   Search, sort, favorites, filters, custom covers and per-game launch options.
 - **Play statistics:** sessions are recorded however you start the game; daily
   and weekly charts, total time per game.

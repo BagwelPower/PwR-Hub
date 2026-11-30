@@ -16,6 +16,9 @@ SOURCE_UBISOFT = "ubisoft"
 SOURCE_EA = "ea"
 SOURCE_BATTLENET = "battlenet"
 SOURCE_XBOX = "xbox"
+SOURCE_RIOT = "riot"
+SOURCE_ROCKSTAR = "rockstar"
+SOURCE_AMAZON = "amazon"
 
 # Arayüzde gösterilecek kaynak adları
 SOURCE_LABELS = {
@@ -26,6 +29,9 @@ SOURCE_LABELS = {
     SOURCE_EA: "EA app",
     SOURCE_BATTLENET: "Battle.net",
     SOURCE_XBOX: N_("Xbox / Microsoft Store"),
+    SOURCE_RIOT: "Riot Games",
+    SOURCE_ROCKSTAR: "Rockstar Games",
+    SOURCE_AMAZON: "Amazon Games",
     SOURCE_MANUAL: N_("Elle eklendi"),
 }
 
@@ -63,9 +69,14 @@ class Game:
     last_launched_at: str = ""  # ISO tarih (PwR Hub'dan son başlatma)
     id: int | None = None    # veritabanı kimliği
     # Oynanma özeti (oturum kayıtlarından hesaplanır, veritabanında ayrı sütun değildir)
-    total_seconds: int = 0
+    total_seconds: int = 0      # gösterilen toplam: PwR Hub'ın kaydı ya da mağazanınki (büyük olan)
     session_count: int = 0
     last_played_at: str = ""
+    tracked_seconds: int = 0    # yalnızca PwR Hub'ın kaydettiği oturumların toplamı
+    # Mağazanın (şimdilik Steam) kendi tuttuğu oynama süresi; PwR Hub'dan önceki
+    # oynamalar da buna dahildir.
+    platform_seconds: int = 0
+    platform_last_played: str = ""
 
     @property
     def effective_cover(self) -> str:

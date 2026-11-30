@@ -25,9 +25,11 @@ SAVE_EVERY = timedelta(seconds=15)
 
 @dataclass
 class SessionEvent:
-    kind: str                # "started" ya da "ended"
+    kind: str                # "started", "ended" ya da "alert" (oyun sırasında uyarı)
     game_id: int
     session_id: int | None   # çok kısa olduğu için silinen oturumlarda None
+    title: str = ""          # yalnızca uyarılarda
+    text: str = ""
 
 
 @dataclass

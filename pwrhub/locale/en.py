@@ -36,6 +36,8 @@ CATALOG = {
     "Kullanıcı kimliği okunamadı.": "The user ID could not be read.",
     # ------------------------------------------------------------ başlatma
     "Bu oyun için başlatma bilgisi yok.": "There is no launch information for this game.",
+    "Riot Client bulunamadı. Oyunu Riot Client'tan bir kez açmayı dene.":
+        "Riot Client was not found. Try opening the game once from Riot Client.",
     "Oyun klasörü bulunamadı.": "The game folder was not found.",
     "Oyun dosyası bulunamadı:\n{exe}": "The game file was not found:\n{exe}",
     "Oyun yönetici olarak başlatılamadı:\n{exc}": "The game could not be started as administrator:\n{exc}",
@@ -204,6 +206,7 @@ CATALOG = {
     "Klasörü aç": "Open folder",
     "Oyun ayarları…": "Game settings…",
     "Toplam süre": "Total time",
+    "Toplam süre ({source} kaydı)": "Total time ({source} record)",
     "Son oynanma": "Last played",
     "Oturum sayısı": "Sessions",
     "Ortalama oturum": "Average session",
@@ -314,11 +317,11 @@ CATALOG = {
     "Aramanla eşleşen oyun yok": "No games match your search",
     "Farklı bir ad yazmayı dene.": "Try typing a different name.",
     "Oyunların aranıyor…": "Looking for your games…",
-    "Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net ve Xbox kütüphanelerine bakılıyor.":
-        "Checking the Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net and Xbox libraries.",
+    "Bilgisayarındaki oyun mağazalarına (Steam, Epic, Xbox, Riot ve diğerleri) bakılıyor.":
+        "Checking the game stores on your computer (Steam, Epic, Xbox, Riot and others).",
     "Henüz oyun bulunamadı": "No games found yet",
-    "Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve Xbox oyunları kendiliğinden bulunur.\nBaşka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.":
-        "Steam, Epic, GOG, Ubisoft, EA app, Battle.net and Xbox games are found automatically.\nFor games elsewhere, you can add their game folder.",
+    "Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox, Riot, Rockstar ve Amazon oyunları kendiliğinden bulunur.\nBaşka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.":
+        "Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox, Riot, Rockstar and Amazon games are found automatically.\nFor games elsewhere, you can add their game folder.",
     "{count} oyun": "Games: {count}",
     "{name} başlatılıyor…": "Starting {name}…",
     "Oyna": "Play",
@@ -391,6 +394,22 @@ CATALOG = {
     "Kapalıysa pencereyi kapatınca PwR Hub tamamen kapanır ve oyun oturumları kaydedilmez.":
         "If off, closing the window quits PwR Hub completely and game sessions are not recorded.",
     "Oyun bitince performans raporunu göster": "Show the performance report when a game ends",
+    "Oyun sırasında aşırı ısınma ve bellek dolması uyarısı göster":
+        "Warn me during play about overheating and full memory",
+    "Ekran kartı çok ısındı: {value}°C": "Graphics card is very hot: {value}°C",
+    "Bu sıcaklıkta ekran kartı kendini korumak için yavaşlar ve oyun takılabilir. Oyunda FPS sınırı koymak ya da grafik ayarlarını düşürmek ısıyı azaltır.":
+        "At this temperature the graphics card slows down to protect itself and the game may stutter. An FPS limit or lower graphics settings reduce the heat.",
+    "İşlemci çok ısındı: {value}°C": "Processor is very hot: {value}°C",
+    "Bu sıcaklıkta işlemci yavaşlar ve oyun takılabilir. Soğutucu ve fanları kontrol et; dizüstüyse sert ve düz bir zeminde oyna.":
+        "At this temperature the processor slows down and the game may stutter. Check the cooler and fans; on a laptop, play on a hard, flat surface.",
+    "Bellek neredeyse dolu: {value}": "Memory is almost full: {value}",
+    "Oyun takılabilir ya da kapanabilir.": "The game may stutter or crash.",
+    "Ekran kartı belleği dolu: {value}": "Graphics memory is full: {value}",
+    "Dokular diske taşar ve oyun takılabilir. Doku kalitesini ya da çözünürlüğü düşürmek yardımcı olur.":
+        "Textures spill over to the disk and the game may stutter. Lowering texture quality or resolution helps.",
+    "{program} belleğin {share} kadarını kullanıyor; kapatmak yardımcı olur.":
+        "{program} is using {share} of the memory; closing it helps.",
+    "Arka plandaki programları kapatmak yardımcı olur.": "Closing background programs helps.",
     "Yeni sürüm çıkınca haber ver": "Tell me when a new version is out",
     "Açıksa 6 saatte bir GitHub'a yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.":
         "If on, GitHub is asked \"which is the latest version\" every 6 hours; no personal data is sent.",

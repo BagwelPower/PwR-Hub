@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import __version__, autostart, config, fps, i18n, reminder, updater
+from pwrhub import __version__, alerts, autostart, config, fps, i18n, reminder, updater
 from pwrhub.db import Database
 from pwrhub.export import write_sessions_csv
 from pwrhub.i18n import N_, tr
@@ -86,6 +86,8 @@ class SettingsDialog(QDialog):
                                      "ve oyun oturumları kaydedilmez.")))
         self.report = self._flag(general, KEY_SHOW_REPORT, True,
                                  tr("Oyun bitince performans raporunu göster"))
+        self.alerts = self._flag(general, alerts.KEY_ENABLED, True,
+                                 tr("Oyun sırasında aşırı ısınma ve bellek dolması uyarısı göster"))
 
         self.updates = QCheckBox(tr("Yeni sürüm çıkınca haber ver"))
         self.updates.setChecked(updater.enabled(db))

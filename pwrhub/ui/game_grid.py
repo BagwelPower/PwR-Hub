@@ -41,6 +41,9 @@ FILTER_OPTIONS = [
     ("ea", "EA app"),
     ("battlenet", "Battle.net"),
     ("xbox", "Xbox"),
+    ("riot", "Riot"),
+    ("rockstar", "Rockstar"),
+    ("amazon", "Amazon"),
     ("manual", N_("Elle eklenen")),
 ]
 

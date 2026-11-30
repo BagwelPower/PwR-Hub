@@ -5,6 +5,8 @@ Adımlar:
   2. `steamapps/libraryfolders.vdf` içinden bütün kütüphane klasörlerini oku.
   3. Her kütüphanedeki `appmanifest_<appid>.acf` dosyalarından oyunları çıkar.
   4. Kapak resmini Steam'in kendi yerel önbelleğinden al (indirme yapılmaz).
+  5. Steam'in kendi tuttuğu oynama sürelerini oku (userdata/<hesap>/config/
+     localconfig.vdf). Böylece PwR Hub kurulmadan önce oynanan süreler de görünür.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from pwrhub import vdf
@@ -110,6 +113,68 @@ def find_cover(steam_root: Path, appid: str) -> str:
     return ""
 
 
+# SteamID64 ile hesap numarası arasındaki sabit fark (userdata klasör adları hesap numarasıdır).
+_STEAMID64_BASE = 76561197960265728
+
+
+def _active_localconfig(steam_root: Path) -> Path | None:
+    """En son oturum açan Steam hesabının localconfig.vdf dosyası. Hesap
+    bilinmiyorsa en son değişen dosya kullanılır."""
+    configs = list(steam_root.glob("userdata/*/config/localconfig.vdf"))
+    if not configs:
+        return None
+    try:
+        users = vdf.load(steam_root / "config" / "loginusers.vdf").get("users", {})
+    except (OSError, vdf.VDFError):
+        users = {}
+    for steamid, info in users.items():
+        if isinstance(info, dict) and str(info.get("mostrecent", "0")) == "1" and steamid.isdigit():
+            account = str(int(steamid) - _STEAMID64_BASE)
+            mine = steam_root / "userdata" / account / "config" / "localconfig.vdf"
+            if mine.is_file():
+                return mine
+
+    def modified(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+    return max(configs, key=modified)
+
+
+def playtimes(steam_root: Path) -> dict[str, tuple[int, str]]:
+    """Steam'in kaydettiği oynama süreleri: appid -> (saniye, son oynanma ISO)."""
+    path = _active_localconfig(steam_root)
+    if path is None:
+        return {}
+    try:
+        data = vdf.load(path)
+    except (OSError, vdf.VDFError) as exc:
+        log.warning("Steam oynama süreleri okunamadı: %s", exc)
+        return {}
+    apps = (data.get("userlocalconfigstore", {}).get("software", {}).get("valve", {})
+            .get("steam", {}).get("apps", {}))
+    result: dict[str, tuple[int, str]] = {}
+    for appid, info in apps.items() if isinstance(apps, dict) else ():
+        if not isinstance(info, dict):
+            continue
+        try:
+            minutes = int(info.get("playtime", 0) or 0)
+            last = int(info.get("lastplayed", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if minutes <= 0:
+            continue
+        stamp = ""
+        if last > 0:
+            try:
+                stamp = datetime.fromtimestamp(last).isoformat(timespec="seconds")
+            except (OverflowError, OSError, ValueError):
+                stamp = ""
+        result[appid] = (minutes * 60, stamp)
+    return result
+
+
 def _is_tool(appid: str, name: str) -> bool:
     return appid in _TOOL_APPIDS or name.lower().startswith(_TOOL_NAME_PREFIXES)
 
@@ -122,6 +187,7 @@ def scan_steam(steam_root: Path | None = None) -> list[Game]:
         return []
 
     games: dict[str, Game] = {}
+    played = playtimes(steam_root)
     for library in library_folders(steam_root):
         steamapps = library / "steamapps"
         for manifest in sorted(steamapps.glob("appmanifest_*.acf")):
@@ -153,5 +219,7 @@ def scan_steam(steam_root: Path | None = None) -> list[Game]:
                 # Steam üzerinden başlatmak; bulut kaydı, DRM ve katmanlar düzgün çalışır.
                 launch_uri=f"steam://rungameid/{appid}",
                 cover_path=find_cover(steam_root, appid),
+                platform_seconds=played.get(appid, (0, ""))[0],
+                platform_last_played=played.get(appid, (0, ""))[1],
             )
     return list(games.values())

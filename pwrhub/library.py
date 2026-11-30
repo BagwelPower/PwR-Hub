@@ -12,6 +12,9 @@ from pwrhub.models import (
     SOURCE_GOG,
     SOURCE_STEAM,
     SOURCE_UBISOFT,
+    SOURCE_AMAZON,
+    SOURCE_RIOT,
+    SOURCE_ROCKSTAR,
     SOURCE_XBOX,
     Game,
 )
@@ -25,6 +28,9 @@ from pwrhub.scanners import (
     scan_steam,
     scan_ubisoft,
     scan_xbox,
+    scan_riot,
+    scan_rockstar,
+    scan_amazon,
 )
 
 log = logging.getLogger(__name__)
@@ -44,7 +50,7 @@ def scan_manual(paths: list[tuple[str, str]]) -> list[Game]:
 
 
 def refresh_library(db: Database) -> None:
-    """Steam, Epic, GOG, Ubisoft, EA, Battle.net, Xbox ve elle eklenen yolları tarayıp veritabanına yazar.
+    """Steam, Epic, GOG, Ubisoft, EA, Battle.net, Xbox, Riot, Rockstar, Amazon ve elle eklenen yolları tarayıp veritabanına yazar.
 
     Bir kaynak hata verirse diğerleri yine de taranır ve o kaynağın eski
     kayıtlarına dokunulmaz.
@@ -52,7 +58,8 @@ def refresh_library(db: Database) -> None:
     for source, scan in ((SOURCE_STEAM, scan_steam), (SOURCE_EPIC, scan_epic),
                          (SOURCE_GOG, scan_gog), (SOURCE_UBISOFT, scan_ubisoft),
                          (SOURCE_EA, scan_ea), (SOURCE_BATTLENET, scan_battlenet),
-                         (SOURCE_XBOX, scan_xbox)):
+                         (SOURCE_XBOX, scan_xbox), (SOURCE_RIOT, scan_riot),
+                         (SOURCE_ROCKSTAR, scan_rockstar), (SOURCE_AMAZON, scan_amazon)):
         try:
             db.sync_source(source, scan())
         except Exception:  # tek bir bozuk dosya bütün taramayı durdurmasın

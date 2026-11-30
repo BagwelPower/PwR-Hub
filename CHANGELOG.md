@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 1.2.0
+
+- **Riot Games** (VALORANT, League of Legends), **Rockstar Games Launcher** (GTA V, RDR2) ve **Amazon Games** oyunları kendiliğinden bulunur. Riot oyunları Riot Client'ın kendi komutuyla açılır.
+- **Steam'in oynama süreleri** okunur: PwR Hub'dan önce oynadığın saatler de görünür; PwR Hub'ın kaydıyla Steam'inkinden büyük olan gösterilir, iki kez sayılmaz.
+- **Oyun sırasında uyarı:** ekran kartı ya da işlemci aşırı ısınırsa, bellek ya da ekran kartı belleği dolarsa oyun bitmeden bildirim gelir. *Ayarlar*'dan kapatılabilir.
+
 ## 1.1.0
 
 - **İngilizce arayüz:** *Ayarlar → Genel → Dil / Language*. Varsayılan dil Windows'un dilidir.

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from pwrhub import alerts as alerts_mod
 from pwrhub import fps as fps_mod
 from pwrhub import report
 from pwrhub.boost import Booster, SystemBackend
@@ -123,6 +124,8 @@ class MonitorEngine:
         self._booster = Booster(db, backend)
         self._fps = fps if fps is not None else fps_mod.FpsReader()
         self._fps_wanted: bool | None = None   # kayıt başında ayardan okunur
+        self._alerts = alerts_mod.AlertTracker()
+        self._alerts_wanted: bool | None = None
         self._exe_names: dict[str, set[str]] = {}   # kurulum klasörü -> exe adları (önbellek)
         self._matcher = GameMatcher([])
         self._names: dict[int, str] = {}
@@ -173,9 +176,11 @@ class MonitorEngine:
         elif self._fps_wanted is not None:
             self._fps_wanted = None
             self._fps.stop()
+        if not self._tracker.active:
+            self._alerts_wanted = None
 
         if recording:
-            self._record(now, procs, running)
+            events += self._record(now, procs, running)
         elif self._recorded:
             self._recorded = 0
             self._io_prev.clear()
@@ -198,6 +203,7 @@ class MonitorEngine:
         for event in ended:
             if event.session_id is not None:
                 self._score_session(event.game_id, event.session_id)
+                self._alerts.forget(event.session_id)
         return events
 
     def _flush(self) -> None:
@@ -215,7 +221,8 @@ class MonitorEngine:
             if event.session_id is not None:
                 self._score_session(event.game_id, event.session_id)
 
-    def _record(self, now: datetime, procs: list[ProcInfo], running: dict[int, list[ProcInfo]]) -> None:
+    def _record(self, now: datetime, procs: list[ProcInfo],
+                running: dict[int, list[ProcInfo]]) -> list[SessionEvent]:
         # İlk iki turda ve sonra her FULL_SCAN_EVERY turda bütün programlar,
         # aradaki turlarda yalnızca oyunun süreçleri ölçülür.
         full = self._recorded < 2 or self._recorded % FULL_SCAN_EVERY == 0
@@ -250,7 +257,10 @@ class MonitorEngine:
         if self._recorded == 1:
             # İlk ölçüm yalnızca başlangıç noktasıdır (işlemci ve disk kullanımı
             # iki ölçüm arasındaki farktan hesaplanır); kaydedilmez.
-            return
+            return []
+        if self._alerts_wanted is None:
+            self._alerts_wanted = self._db.get_flag(alerts_mod.KEY_ENABLED, True)
+        events: list[SessionEvent] = []
         for game_id, session_id in self._tracker.active.items():
             mine = running.get(game_id)
             if not mine:
@@ -261,7 +271,11 @@ class MonitorEngine:
             if frames is not None:
                 sample.fps, sample.fps_low, sample.frame_spikes = frames.fps, frames.fps_low, frames.spikes
             self._pending.append((session_id, sample))
+            if self._alerts_wanted:
+                for alert in self._alerts.update(session_id, sample):
+                    events.append(SessionEvent("alert", game_id, session_id, alert.title, alert.text))
         self._fps.collector.clear()   # oyunlara ait olmayan kareler (masaüstü vb.)
+        return events
 
     def _score_session(self, game_id: int, session_id: int) -> None:
         self._flush()

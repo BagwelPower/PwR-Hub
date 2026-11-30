@@ -89,6 +89,17 @@ def _launch_battlenet(uri: str) -> bool:
     return True
 
 
+def _launch_riot(uri: str) -> None:
+    """Riot oyununu Riot Client'ın "başlat" komutuyla açar."""
+    from pwrhub.scanners.riot import launch_command
+
+    command = launch_command(uri)
+    if command is None:
+        raise LaunchError(tr("Riot Client bulunamadı. Oyunu Riot Client'tan bir kez açmayı dene."))
+    exe, args = command
+    _run_exe(Path(exe), args)
+
+
 def launch(game: Game) -> subprocess.Popen | None:
     """Oyunu başlatır.
 
@@ -96,6 +107,9 @@ def launch(game: Game) -> subprocess.Popen | None:
     takibi bunu kullanacak); başlatıcı adresiyle açılanlarda None döner.
     """
     if game.launch_uri.lower().startswith("battlenet://") and _launch_battlenet(game.launch_uri):
+        return None
+    if game.launch_uri.startswith("riotclient:"):
+        _launch_riot(game.launch_uri)
         return None
     if game.launch_uri:
         try:

@@ -85,7 +85,7 @@ class StatsPage(QScrollArea):
         every = self._db.list_sessions()
         monday = today - timedelta(days=today.weekday())
 
-        self._total.set_value(stats.format_duration(sum(s.duration_s for s in every)))
+        self._total.set_value(stats.format_duration(self._db.total_play_seconds()))
         self._week.set_value(stats.format_duration(stats.total_between(every, monday, today)))
         self._today.set_value(stats.format_duration(stats.total_between(every, today, today)))
         self._count.set_value(str(len(every)))

@@ -664,8 +664,15 @@ class MainWindow(QMainWindow):
         self._monitor = MonitorThread(self._db_path, self)
         self._monitor.sessionStarted.connect(self._on_session_started)
         self._monitor.sessionEnded.connect(self._on_session_ended)
+        self._monitor.alertRaised.connect(self._on_alert)
         # Düşük öncelik: ölçüm, oyunun işlemci zamanını hiçbir zaman kapmasın.
         self._monitor.start(QThread.Priority.LowPriority)
+
+    def _on_alert(self, title: str, text: str) -> None:
+        """Oyun sırasında uyarı: Windows bildirimi (pencere açık olsa da oyun öndedir)."""
+        if self._tray is not None:
+            self._tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Warning, 10_000)
+        self._flash_status(f"{title}. {text}", 15_000)
 
     def _on_session_started(self, game_id: int) -> None:
         self._running.add(game_id)
@@ -761,12 +768,13 @@ class MainWindow(QMainWindow):
             self._empty_text.setText(tr("Farklı bir ad yazmayı dene."))
         elif self._scan_thread is not None:
             self._empty_title.setText(tr("Oyunların aranıyor…"))
-            self._empty_text.setText(tr('Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net ve Xbox '
-                                        'kütüphanelerine bakılıyor.'))
+            self._empty_text.setText(tr("Bilgisayarındaki oyun mağazalarına (Steam, Epic, Xbox, Riot ve diğerleri) "
+                                        "bakılıyor."))
         else:
             self._empty_title.setText(tr("Henüz oyun bulunamadı"))
             self._empty_text.setText(
-                tr("Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve Xbox oyunları kendiliğinden bulunur.\n"
+                tr("Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox, Riot, Rockstar ve Amazon "
+                "oyunları kendiliğinden bulunur.\n"
                 "Başka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.")
             )
         self._empty_add.setVisible(not searching and self._scan_thread is None)

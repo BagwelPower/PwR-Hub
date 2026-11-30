@@ -708,3 +708,26 @@ def test_one_click_update_flow(window, monkeypatch):
     monkeypatch.setattr(selfupdate, "install_kind", lambda: "")
     window._on_update_result(release)
     assert window._banner.yes.text() == "İndirme sayfasını aç"
+
+
+def test_live_alert_is_shown(window):
+    shown = []
+
+    class Tray:
+        def showMessage(self, *args):
+            shown.append(args)
+
+    window._tray = Tray()
+    window._on_alert("Ekran kartı çok ısındı: 93°C", "Oyunda FPS sınırı koy.")
+    window._tray = None
+    assert shown and shown[0][0] == "Ekran kartı çok ısındı: 93°C"
+    assert "93°C" in window._status.text()
+
+
+def test_store_playtime_in_game_dialog(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    window._db.conn.execute("UPDATE games SET platform_seconds = 72000 WHERE id = ?", (hades.id,))
+    dialog = GameDialog(window._db, window._db.get_game(hades.id))
+    texts = [label.text() for label in dialog.findChildren(QLabel)]
+    assert "20 sa" in texts and any("Steam kaydı" in t for t in texts)
+    dialog.close()

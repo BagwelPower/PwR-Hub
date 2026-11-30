@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 class MonitorThread(QThread):
     sessionStarted = Signal(int)        # oyun kimliği
     sessionEnded = Signal(int, int)     # oyun kimliği, oturum kimliği (kaydedilmediyse -1)
+    alertRaised = Signal(str, str)      # başlık, metin (oyun sırasında uyarı)
 
     def __init__(self, db_path: Path, parent=None):
         super().__init__(parent)
@@ -47,6 +48,8 @@ class MonitorThread(QThread):
                     for event in engine.tick():
                         if event.kind == "started":
                             self.sessionStarted.emit(event.game_id)
+                        elif event.kind == "alert":
+                            self.alertRaised.emit(event.title, event.text)
                         else:
                             self.sessionEnded.emit(event.game_id, event.session_id or -1)
                 except Exception:   # tek bir hatalı ölçüm izlemeyi durdurmasın

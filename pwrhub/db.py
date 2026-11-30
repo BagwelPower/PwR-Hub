@@ -100,13 +100,15 @@ _MIGRATIONS = [
     ("games", "custom_args", "TEXT NOT NULL DEFAULT ''"),
     ("games", "run_as_admin", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "use_game_mode", "INTEGER NOT NULL DEFAULT 1"),
+    ("games", "platform_seconds", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "platform_last_played", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 _GAME_COLUMNS = (
     "g.id, g.source, g.source_id, g.name, g.install_dir, g.exe_path, g.launch_uri, "
     "g.cover_path, g.custom_cover, g.installed, g.hidden, g.added_at, g.last_launched_at, "
     "g.removed, g.favorite, g.custom_name, g.launch_args, g.working_dir, g.custom_args, g.run_as_admin, "
-    "g.use_game_mode, "
+    "g.use_game_mode, g.platform_seconds, g.platform_last_played, "
     "COALESCE(st.total_seconds, 0) AS total_seconds, "
     "COALESCE(st.session_count, 0) AS session_count, "
     "COALESCE(st.last_played_at, '') AS last_played_at"
@@ -268,9 +270,12 @@ class Database:
             hidden=bool(row["hidden"]),
             added_at=row["added_at"],
             last_launched_at=row["last_launched_at"],
-            total_seconds=row["total_seconds"],
+            total_seconds=max(row["total_seconds"], row["platform_seconds"]),
             session_count=row["session_count"],
-            last_played_at=row["last_played_at"],
+            last_played_at=max(row["last_played_at"], row["platform_last_played"]),
+            tracked_seconds=row["total_seconds"],
+            platform_seconds=row["platform_seconds"],
+            platform_last_played=row["platform_last_played"],
         )
 
     def list_games(self, include_hidden: bool = False) -> list[Game]:
@@ -313,8 +318,8 @@ class Database:
                     """
                     INSERT INTO games (source, source_id, name, install_dir, exe_path,
                                        launch_uri, launch_args, working_dir, cover_path,
-                                       installed, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                                       platform_seconds, platform_last_played, installed, added_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     ON CONFLICT (source, source_id) DO UPDATE SET
                         name        = excluded.name,
                         install_dir = excluded.install_dir,
@@ -323,10 +328,13 @@ class Database:
                         launch_args = excluded.launch_args,
                         working_dir = excluded.working_dir,
                         cover_path  = excluded.cover_path,
+                        platform_seconds     = MAX(platform_seconds, excluded.platform_seconds),
+                        platform_last_played = MAX(platform_last_played, excluded.platform_last_played),
                         installed   = 1
                     """,
                     (g.source, g.source_id, g.name, g.install_dir, g.exe_path,
-                     g.launch_uri, g.launch_args, g.working_dir, g.cover_path, now),
+                     g.launch_uri, g.launch_args, g.working_dir, g.cover_path,
+                     g.platform_seconds, g.platform_last_played, now),
                 )
 
     def _store_games(self) -> list[tuple[str, str, str]]:
@@ -591,13 +599,22 @@ class Database:
         sql += " ORDER BY started_at DESC"
         return [self._row_to_session(r) for r in self.conn.execute(sql, args)]
 
+    def total_play_seconds(self) -> int:
+        """Bütün oyunların toplam oynama süresi: PwR Hub'ın kaydı, mağazanın
+        kaydı daha büyükse aradaki fark da eklenir (kaldırılan oyunlar hariç)."""
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(CASE WHEN g.removed = 0 "
+            "THEN MAX(COALESCE(st.total_seconds, 0), g.platform_seconds) "
+            "ELSE COALESCE(st.total_seconds, 0) END), 0) AS total " + _GAME_FROM).fetchone()
+        return int(row["total"])
+
     def top_games(self, limit: int = 10) -> list[Game]:
         """En çok oynanan oyunlar (bilgisayardan silinmiş olanlar dahil,
         kütüphaneden kaldırılanlar hariç)."""
         sql = (
             f"SELECT {_GAME_COLUMNS} {_GAME_FROM} "
-            "WHERE st.total_seconds > 0 AND g.removed = 0 "
-            "ORDER BY st.total_seconds DESC LIMIT ?"
+            "WHERE MAX(COALESCE(st.total_seconds, 0), g.platform_seconds) > 0 AND g.removed = 0 "
+            "ORDER BY MAX(COALESCE(st.total_seconds, 0), g.platform_seconds) DESC LIMIT ?"
         )
         return [self._row_to_game(r) for r in self.conn.execute(sql, (limit,))]
 
