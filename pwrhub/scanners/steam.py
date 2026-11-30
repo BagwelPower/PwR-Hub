@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -117,61 +118,85 @@ def find_cover(steam_root: Path, appid: str) -> str:
 _STEAMID64_BASE = 76561197960265728
 
 
-def _active_localconfig(steam_root: Path) -> Path | None:
-    """En son oturum açan Steam hesabının localconfig.vdf dosyası. Hesap
-    bilinmiyorsa en son değişen dosya kullanılır."""
+def _localconfigs(steam_root: Path) -> list[Path]:
+    """Hesapların localconfig.vdf dosyaları; en son oturum açan hesap önce,
+    sonra en son değişenler."""
     configs = list(steam_root.glob("userdata/*/config/localconfig.vdf"))
     if not configs:
-        return None
-    try:
-        users = vdf.load(steam_root / "config" / "loginusers.vdf").get("users", {})
-    except (OSError, vdf.VDFError):
-        users = {}
-    for steamid, info in users.items():
-        if isinstance(info, dict) and str(info.get("mostrecent", "0")) == "1" and steamid.isdigit():
-            account = str(int(steamid) - _STEAMID64_BASE)
-            mine = steam_root / "userdata" / account / "config" / "localconfig.vdf"
-            if mine.is_file():
-                return mine
+        return []
 
     def modified(path: Path) -> float:
         try:
             return path.stat().st_mtime
         except OSError:
             return 0.0
-    return max(configs, key=modified)
+    configs.sort(key=modified, reverse=True)
+    try:
+        users = vdf.load(steam_root / "config" / "loginusers.vdf").get("users", {})
+    except (OSError, vdf.VDFError):
+        users = {}
+    for steamid, info in users.items():
+        if isinstance(info, dict) and str(info.get("mostrecent", "0")) == "1" and steamid.isdigit():
+            mine = steam_root / "userdata" / str(int(steamid) - _STEAMID64_BASE) / "config" / "localconfig.vdf"
+            if mine in configs:
+                configs.remove(mine)
+                configs.insert(0, mine)
+    return configs
+
+
+# Ayrıştırıcı dosyayı okuyamazsa (beklenmeyen bir karakter vb.) yedek yol:
+# her "<appid>" { ... "Playtime" "<dakika>" ... } bloğu doğrudan aranır.
+_APP_BLOCK = re.compile(r'"(\d+)"\s*\{([^{}]*)\}')
+_FIELD = re.compile(r'"(playtime|lastplayed)"\s*"(\d+)"', re.IGNORECASE)
+
+
+def _read_apps(path: Path) -> dict[str, dict]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        log.warning("Steam oynama süreleri okunamadı: %s", exc)
+        return {}
+    try:
+        data = vdf.loads(text)
+        apps = (data.get("userlocalconfigstore", {}).get("software", {}).get("valve", {})
+                .get("steam", {}).get("apps", {}))
+        if isinstance(apps, dict) and any(isinstance(v, dict) and "playtime" in v for v in apps.values()):
+            return apps
+    except vdf.VDFError as exc:
+        log.info("localconfig.vdf ayrıştırılamadı (%s); yedek yol deneniyor", exc)
+    apps: dict[str, dict] = {}
+    for appid, body in _APP_BLOCK.findall(text):
+        fields = {name.lower(): value for name, value in _FIELD.findall(body)}
+        if "playtime" in fields:
+            apps[appid] = fields
+    return apps
 
 
 def playtimes(steam_root: Path) -> dict[str, tuple[int, str]]:
-    """Steam'in kaydettiği oynama süreleri: appid -> (saniye, son oynanma ISO)."""
-    path = _active_localconfig(steam_root)
-    if path is None:
-        return {}
-    try:
-        data = vdf.load(path)
-    except (OSError, vdf.VDFError) as exc:
-        log.warning("Steam oynama süreleri okunamadı: %s", exc)
-        return {}
-    apps = (data.get("userlocalconfigstore", {}).get("software", {}).get("valve", {})
-            .get("steam", {}).get("apps", {}))
+    """Steam'in kaydettiği oynama süreleri: appid -> (saniye, son oynanma ISO).
+    Birden fazla hesap varsa her oyun için en büyük süre alınır."""
     result: dict[str, tuple[int, str]] = {}
-    for appid, info in apps.items() if isinstance(apps, dict) else ():
-        if not isinstance(info, dict):
-            continue
-        try:
-            minutes = int(info.get("playtime", 0) or 0)
-            last = int(info.get("lastplayed", 0) or 0)
-        except (TypeError, ValueError):
-            continue
-        if minutes <= 0:
-            continue
-        stamp = ""
-        if last > 0:
+    for path in _localconfigs(steam_root):
+        for appid, info in _read_apps(path).items():
+            if not isinstance(info, dict):
+                continue
             try:
-                stamp = datetime.fromtimestamp(last).isoformat(timespec="seconds")
-            except (OverflowError, OSError, ValueError):
-                stamp = ""
-        result[appid] = (minutes * 60, stamp)
+                minutes = int(info.get("playtime", 0) or 0)
+                last = int(info.get("lastplayed", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if minutes <= 0:
+                continue
+            stamp = ""
+            if last > 0:
+                try:
+                    stamp = datetime.fromtimestamp(last).isoformat(timespec="seconds")
+                except (OverflowError, OSError, ValueError):
+                    stamp = ""
+            known = result.get(appid)
+            if known is None or minutes * 60 > known[0]:
+                result[appid] = (minutes * 60, max(stamp, known[1]) if known else stamp)
+    log.info("Steam oynama süreleri: %d oyun (%d hesap dosyası)", len(result), len(_localconfigs(steam_root)))
     return result
 
 

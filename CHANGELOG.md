@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 1.2.1
+
+- Steam oynama sürelerinin okunması sağlamlaştırıldı: Steam'in ayar dosyasında beklenmeyen bir yer olsa da süreler bulunur, aynı bölüm iki kez yazılmışsa birleştirilir, bilgisayarda birden fazla Steam hesabı varsa her oyun için en büyük süre alınır. Kaç oyunun süresinin okunduğu günlük dosyasına yazılır.
+- Taşınabilir sürümün güncellenmesi, dosya kısa süre kilitliyse (virüs taraması) yeniden dener; olmazsa PwR Hub kapanınca tamamlar.
+
 ## 1.2.0
 
 - **Riot Games** (VALORANT, League of Legends), **Rockstar Games Launcher** (GTA V, RDR2) ve **Amazon Games** oyunları kendiliğinden bulunur. Riot oyunları Riot Client'ın kendi komutuyla açılır.

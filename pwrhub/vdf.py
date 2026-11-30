@@ -71,7 +71,10 @@ def loads(text: str) -> dict:
         if tok == "{":
             if key is None:
                 raise VDFError("Anahtarsız blok")
-            child: dict = {}
+            # Aynı anahtar ikinci kez geldiyse (ör. "apps" ve "Apps") bloklar
+            # birleştirilir; biri ötekini silmesin.
+            existing = stack[-1].get(key)
+            child: dict = existing if isinstance(existing, dict) else {}
             stack[-1][key] = child
             stack.append(child)
             key = None

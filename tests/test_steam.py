@@ -94,3 +94,35 @@ def test_store_playtime_is_shown_without_double_counting(steam_root, tmp_path):
     db.sync_source(SOURCE_STEAM, scan_steam(steam_root))
     assert db.get_game(cs.id).total_seconds == 36000                         # bilinen süre unutulmaz
     db.close()
+
+
+def test_playtime_survives_broken_file_and_duplicate_sections(steam_root):
+    from pwrhub.scanners.steam import playtimes
+
+    folder = steam_root / "userdata" / "7" / "config"
+    folder.mkdir(parents=True)
+    # Ayrıştırıcının okuyamayacağı bozuk bir yer var; süreler yine de bulunur.
+    (folder / "localconfig.vdf").write_text(
+        '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n'
+        '\t\t\t\t"apps"\n\t\t\t\t{\n\t\t\t\t\t"730"\n\t\t\t\t\t{\n\t\t\t\t\t\t"Playtime"\t\t"1200"\n'
+        '\t\t\t\t\t\t"LastPlayed"\t\t"1764528000"\n\t\t\t\t\t}\n\t\t\t\t}\n'
+        '\t\t\t\t"Bozuk"\t\t"C:\\yarım\n', encoding="utf-8")
+    assert playtimes(steam_root)["730"][0] == 1200 * 60
+
+    # Aynı bölüm iki kez yazılmışsa ("apps" ve "Apps") ikisi birleştirilir.
+    (folder / "localconfig.vdf").write_text(
+        '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" {'
+        ' "apps" { "730" { "Playtime" "50" } }'
+        ' "Apps" { "1145360" { "Playtime" "70" } }'
+        ' } } } }', encoding="utf-8")
+    times = playtimes(steam_root)
+    assert times["730"][0] == 3000 and times["1145360"][0] == 4200
+
+
+def test_playtime_takes_largest_value_across_accounts(steam_root):
+    _localconfig(steam_root, "1", {"730": (100, 0)})
+    _localconfig(steam_root, "2", {"730": (900, 0), "1145360": (30, 0)})
+    from pwrhub.scanners.steam import playtimes
+
+    times = playtimes(steam_root)
+    assert times["730"][0] == 900 * 60 and times["1145360"][0] == 30 * 60

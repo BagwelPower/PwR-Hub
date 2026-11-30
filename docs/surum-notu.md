@@ -2,12 +2,17 @@
 
 | Dosya | Ne için? |
 | --- | --- |
-| **PwRHub-Kurulum-1.2.0.exe** (önerilen) | Kurulum sihirbazı: yönetici izni istemez, Başlat menüsüne kısayol ekler, *Ayarlar → Uygulamalar*'dan kaldırılabilir. Daha hızlı açılır. |
+| **PwRHub-Kurulum-1.2.1.exe** (önerilen) | Kurulum sihirbazı: yönetici izni istemez, Başlat menüsüne kısayol ekler, *Ayarlar → Uygulamalar*'dan kaldırılabilir. Daha hızlı açılır. |
 | **PwRHub.exe** | Taşınabilir tek dosya; kurulum gerektirmez. |
 
 Eski sürümün üzerine kurabilirsin: kütüphanen, oynama geçmişin ve ayarların korunur.
 
 İlk açılışta Windows uyarı gösterebilir ("Windows kişisel bilgisayarınızı korudu"). Dosyalar dijital olarak imzalı olmadığı için bu olağandır: **Ek bilgi → Yine de çalıştır**.
+
+## 1.2.1'deki düzeltmeler
+
+- **Steam oynama süreleri** bazı bilgisayarlarda okunamıyordu; okuma sağlamlaştırıldı.
+- Taşınabilir sürümün güncellenmesi, dosya kısa süre kilitli olsa da tamamlanır.
 
 ## 1.2.0'daki yenilikler
 
