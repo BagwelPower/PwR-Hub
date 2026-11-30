@@ -267,7 +267,7 @@ def test_scan_ea_reads_manifests_from_uninstall_and_library(fake_registry, tmp_p
     steam_copy = tmp_path / "steamapps" / "common" / "Star"
     _ea_game(steam_copy, EA_OLD.replace("71234", "6"))
     make_exe(steam_copy / "s.exe")
-    fake_registry[f"{UNINSTALL64}\Steam EA"] = {"InstallLocation": str(steam_copy)}
+    fake_registry[f"{UNINSTALL64}\\Steam EA"] = {"InstallLocation": str(steam_copy)}
     _ea_game(library / "Bozuk", "<bu xml değil")
 
     games = {g.source_id: g for g in scan_ea(roots=[library, tmp_path / "yok"])}

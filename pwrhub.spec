@@ -38,7 +38,9 @@ a = Analysis(
     ["pwrhub/__main__.py"],
     pathex=["."],
     # Logo dosyaları paketin içinde `pwrhub/assets` olarak yer alır.
-    datas=[("pwrhub/assets", "pwrhub/assets")],
+    # FPS ölçümü için PresentMon (derlemede indirilir; yoksa FPS ölçümü kapalı kalır).
+    datas=[("pwrhub/assets", "pwrhub/assets")] + (
+        [("pwrhub/tools", "pwrhub/tools")] if Path("pwrhub/tools/PresentMon.exe").is_file() else []),
     # Kullanılmayan büyük Qt parçaları pakete girmesin (dosya küçük kalsın).
     excludes=[
         "tkinter", "unittest", "pydoc", "PySide6.QtQml",

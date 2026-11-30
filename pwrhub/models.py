@@ -131,3 +131,6 @@ class Sample:
     game_gpu_mem: float = 0.0      # oyunun VRAM payı, toplam VRAM'in yüzdesi
     gpu_temp: float | None = None  # ekran kartı sıcaklığı, °C
     cpu_temp: float | None = None  # işlemci sıcaklığı, °C (deneysel)
+    fps: float | None = None       # ortalama FPS (ölçülemiyorsa None)
+    fps_low: float | None = None   # %1 düşük FPS
+    frame_spikes: int = 0          # takılma karesi sayısı

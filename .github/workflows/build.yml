@@ -26,6 +26,22 @@ jobs:
           python-version: "3.12"
       - name: Bağımlılıkları kur
         run: python -m pip install -r requirements-dev.txt pyinstaller
+      - name: PresentMon'u indir (FPS ölçümü için, MIT lisanslı)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "presentmon"
+          gh release download -R GameTechDev/PresentMon --pattern "PresentMon-*-x64.exe" --dir $dir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem "$dir\PresentMon-*-x64.exe" | Sort-Object Name | Select-Object -Last 1
+          Write-Host "İndirilen: $($exe.Name) ($($exe.Length) bayt)"
+          New-Item -ItemType Directory -Force pwrhub\tools | Out-Null
+          Copy-Item $exe.FullName pwrhub\tools\PresentMon.exe
+          $license = gh api repos/GameTechDev/PresentMon/license --jq .content
+          [IO.File]::WriteAllBytes("$PWD\pwrhub\tools\PresentMon-LICENSE.txt", [Convert]::FromBase64String(($license -join "")))
+          Get-Content pwrhub\tools\PresentMon-LICENSE.txt -TotalCount 3
+
       - name: Testler
         run: python -m pytest
         env:
@@ -36,6 +52,21 @@ jobs:
         run: python -c "from pwrhub import sysinfo, gpu, thermal; print(sysinfo.collect()); print('GPU:', gpu.GpuReader().read()); r = thermal.CpuTempReader(); print('İşlemci sıcaklığı:', r.available, r.read())"
         env:
           PYTHONIOENCODING: utf-8
+
+      - name: FPS ölçümü (bilgi amaçlı)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "pm.csv"
+          $p = Start-Process pwrhub\tools\PresentMon.exe -ArgumentList "--output_stdout", "--session_name", "PwRHubCI", "--stop_existing_session" -RedirectStandardOutput $out -PassThru -NoNewWindow
+          Start-Sleep -Seconds 5
+          if (-not $p.HasExited) { $p.Kill() } else { Write-Host "PresentMon kendiliğinden kapandı: $($p.ExitCode)" }
+          logman stop PwRHubCI -ets
+          Write-Host "--- PresentMon çıktısının başı ---"
+          Get-Content $out -TotalCount 5
+          python -c "import time; from pwrhub import fps; r = fps.FpsReader(); print('izin:', fps.has_permission(), 'kullanılabilir:', r.available); r.start(); time.sleep(4); print('çalışıyor:', r.running); r.stop(); print('durdu:', not r.running)"
 
       - name: Taşınabilir PwRHub.exe derle
         run: python -m PyInstaller --noconfirm --clean pwrhub.spec

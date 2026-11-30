@@ -227,14 +227,25 @@ class HBarList(QWidget):
             self.clicked.emit(self._rows[index][0])
 
 
-class LineChart(QWidget):
-    """Zaman içinde yüzde (0-100) çizgi grafiği: işlemci, bellek, disk.
+def nice_ceiling(value: float) -> float:
+    """Eksenin üst sınırı için değerin üzerindeki "yuvarlak" sayı (30, 60, 120...)."""
+    for step in (30, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600):
+        if value <= step:
+            return float(step)
+    return float(int(value / 100 + 1) * 100)
 
-    Üç seri de aynı 0-100 eksenini paylaşır; ikinci bir eksen yoktur.
+
+class LineChart(QWidget):
+    """Zaman içinde çizgi grafiği. Varsayılan olarak yüzde (0-100) gösterir:
+    işlemci, bellek, disk. `unit` boşsa (ör. FPS) eksen değerlere göre ölçeklenir.
+
+    Bütün seriler aynı ekseni paylaşır; ikinci bir eksen yoktur.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, unit: str = "%"):
         super().__init__(parent)
+        self._unit = unit
+        self._max = 100.0
         self._times: list[datetime] = []
         self._series: list[tuple[str, str, list[float]]] = []   # (ad, renk, değerler)
         self._marker: datetime | None = None
@@ -252,6 +263,8 @@ class LineChart(QWidget):
     ) -> None:
         self._times, self._series = times, series
         self._marker, self._marker_text = marker, marker_text
+        if self._unit != "%":
+            self._max = nice_ceiling(max((v for _n, _c, vals in series for v in vals), default=0) * 1.02)
         self._hover = -1
         self.update()
 
@@ -262,6 +275,12 @@ class LineChart(QWidget):
     def _x(self, index: int, plot: QRectF) -> float:
         last = max(len(self._times) - 1, 1)
         return plot.left() + index / last * plot.width()
+
+    def _y(self, value: float, plot: QRectF) -> float:
+        return plot.bottom() - min(max(value, 0), self._max) / self._max * plot.height()
+
+    def _label(self, value: float) -> str:
+        return f"%{round(value)}" if self._unit == "%" else f"{round(value)}{self._unit}"
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -281,13 +300,14 @@ class LineChart(QWidget):
 
         # Izgara ve yüzde ekseni
         painter.setFont(_font(self, 11))
-        for value in (0, 25, 50, 75, 100):
-            y = plot.bottom() - value / 100 * plot.height()
+        for step in range(5):
+            value = self._max * step / 4
+            y = plot.bottom() - step / 4 * plot.height()
             painter.setPen(QPen(QColor(style.GRID), 1))
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             painter.setPen(QColor(style.TEXT_MUTED))
             painter.drawText(QRectF(0, y - 9, plot.left() - 8, 18),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"%{value}")
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self._label(value))
 
         if len(self._times) < 2:
             painter.setPen(QColor(style.TEXT_MUTED))
@@ -323,7 +343,7 @@ class LineChart(QWidget):
         for _name, color, values in self._series:
             path = QPainterPath()
             for i, value in enumerate(values):
-                point = QPointF(self._x(i, plot), plot.bottom() - min(max(value, 0), 100) / 100 * plot.height())
+                point = QPointF(self._x(i, plot), self._y(value, plot))
                 path.lineTo(point) if i else path.moveTo(point)
             painter.setPen(QPen(QColor(color), 2, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
@@ -337,7 +357,7 @@ class LineChart(QWidget):
             painter.setPen(QPen(QColor(style.BORDER).lighter(160), 1))
             painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
             for _name, color, values in self._series:
-                y = plot.bottom() - min(max(values[self._hover], 0), 100) / 100 * plot.height()
+                y = self._y(values[self._hover], plot)
                 painter.setPen(QPen(QColor(style.SURFACE), 2))
                 painter.setBrush(QColor(color))
                 painter.drawEllipse(QPointF(x, y), 5, 5)
@@ -353,7 +373,7 @@ class LineChart(QWidget):
         self._set_hover(index)
         rows = "".join(
             f"<tr><td><span style='color:{color}'>■</span> {name}</td>"
-            f"<td align='right'>&nbsp;&nbsp;%{round(values[index])}</td></tr>"
+            f"<td align='right'>&nbsp;&nbsp;{self._label(values[index])}</td></tr>"
             for name, color, values in self._series
         )
         QToolTip.showText(event.globalPosition().toPoint(),

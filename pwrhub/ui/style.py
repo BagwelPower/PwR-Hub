@@ -15,7 +15,8 @@ ACCENT_2 = "#22c8ff"    # ikinci vurgu (camgöbeği): odak çerçeveleri, seçil
 
 # Grafik renkleri. Koyu zemin üzerinde renk körlüğü ayrımı ve karşıtlık
 # açısından doğrulanmış bir palet; sırası sabittir (kaynak -> renk hiç değişmez).
-SERIES = {"cpu": "#3987e5", "mem": "#d95926", "disk": "#199e70", "gpu": "#c98500"}
+SERIES = {"cpu": "#3987e5", "mem": "#d95926", "disk": "#199e70", "gpu": "#c98500",
+          "fps": "#3987e5", "fps_low": "#d95926"}
 SERIES_LABELS = {"cpu": "İşlemci", "core": "En yoğun çekirdek", "mem": "Bellek",
                  "disk": "Disk", "gpu": "Ekran kartı", "vram": "Ekran kartı belleği (VRAM)",
                  "temp": "Ekran kartı sıcaklığı", "ctemp": "İşlemci sıcaklığı"}

@@ -88,6 +88,11 @@ class ReportPanel(Card):
 
         self._chart = LineChart()
         self.body.addWidget(self._chart, 100)
+        # FPS ölçülebildiyse ayrı bir grafik (FPS yüzde değil, ekseni farklı)
+        self._fps_chart = LineChart(unit="")
+        self._fps_chart.setMinimumHeight(190)
+        self._fps_chart.setVisible(False)
+        self.body.addWidget(self._fps_chart, 80)
         # Grafik gizliyken (rapor yokken) boşluk alta gitsin, yazı üstte kalsın.
         self.body.addStretch(1)
 
@@ -98,6 +103,7 @@ class ReportPanel(Card):
         self._copy.setEnabled(has_report)
         self._table.setVisible(has_report)
         self._chart.setVisible(has_report)
+        self._fps_chart.setVisible(bool(result and result.fps))
         self._score.setVisible(has_report)
         self._level.setVisible(has_report)
 
@@ -148,6 +154,15 @@ class ReportPanel(Card):
             marker=worst.ts if worst else None,
             marker_text="En zor an",
         )
+        if result.fps:
+            measured_fps = [s for s in samples if s.fps is not None]
+            self._fps_chart.set_data(
+                [s.ts for s in measured_fps],
+                [("FPS (ortalama)", style.SERIES["fps"], [s.fps for s in measured_fps]),
+                 ("%1 düşük FPS", style.SERIES["fps_low"], [s.fps_low or 0.0 for s in measured_fps])],
+                marker=result.fps.worst_ts,
+                marker_text="En sert düşüş",
+            )
 
 
     def _copy_report(self) -> None:

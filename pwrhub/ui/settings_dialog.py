@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from pwrhub import __version__, autostart, config, reminder, updater
+from pwrhub import __version__, autostart, config, fps, reminder, updater
 from pwrhub.db import Database
 from pwrhub.export import write_sessions_csv
 from pwrhub.ui.library_dialogs import ManualPathsDialog, RemovedGamesDialog
@@ -105,6 +105,24 @@ class SettingsDialog(QDialog):
         general.body.addWidget(_note("Uzun oturumlarda seçtiğin aralıkla bildirim gösterir."))
         layout.addWidget(general)
 
+        # ---------------------------------------------------------------- FPS
+        frames = Card("FPS ölçümü")
+        self.fps = self._flag(frames, fps.KEY_ENABLED, True,
+                              "Oyun açıkken FPS ve kare sürelerini ölç")
+        frames.body.addWidget(_note(
+            "Ölçüm Intel'in açık kaynaklı PresentMon aracıyla, Windows'un kendi kayıtlarından "
+            "yapılır; oyuna hiçbir şey eklenmez ve hile korumalarıyla sorun çıkarmaz."))
+        self.fps_status = _note("")
+        frames.body.addWidget(self.fps_status)
+        self.fps_permission = QPushButton("İzin ver…")
+        self.fps_permission.clicked.connect(self._grant_fps_permission)
+        row = QHBoxLayout()
+        row.addWidget(self.fps_permission)
+        row.addStretch(1)
+        frames.body.addLayout(row)
+        layout.addWidget(frames)
+        self._refresh_fps()
+
         # ------------------------------------------------------------- kütüphane
         library = Card("Kütüphane")
         row = QHBoxLayout()
@@ -182,6 +200,33 @@ class SettingsDialog(QDialog):
     def _refresh_usage(self) -> None:
         sessions = len(self._db.list_sessions())
         self.usage.setText(f"Kayıtlı {sessions} oturum  ·  veritabanı {format_size(self._db.size_bytes())}")
+
+    def _refresh_fps(self) -> None:
+        if fps.bundled_exe() is None:
+            text, need = "Bu sürümde FPS ölçüm aracı bulunmuyor.", False
+        elif fps.has_permission():
+            text, need = "Hazır: oyun açıldığında FPS kendiliğinden ölçülür.", False
+        else:
+            text = ("Windows, kare bilgilerini yalnızca izin verilen hesaplara gösterir. "
+                    "\"İzin ver\" ile hesabını bir kez \"Performans Günlüğü Kullanıcıları\" "
+                    "grubuna ekleyebilirsin (yönetici onayı istenir). Değişiklik, Windows "
+                    "oturumunu kapatıp açınca geçerli olur.")
+            need = True
+        self.fps_status.setText(text)
+        self.fps_permission.setVisible(need)
+
+    def _grant_fps_permission(self) -> None:
+        try:
+            fps.request_permission()
+        except fps.PermissionCancelled:
+            return
+        except OSError as exc:
+            QMessageBox.warning(self, "İzin verilemedi", f"Hesap gruba eklenemedi:\n{exc}")
+            return
+        QMessageBox.information(
+            self, "Neredeyse hazır",
+            "Onay verdiysen hesabın gruba eklendi. FPS ölçümünün başlaması için Windows "
+            "oturumunu kapatıp yeniden aç (ya da bilgisayarı yeniden başlat).")
 
     def _set_autostart(self, enabled: bool) -> None:
         if not autostart.set_enabled(enabled):

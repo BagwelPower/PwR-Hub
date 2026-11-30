@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from pwrhub import fps as fps_mod
 from pwrhub import report
 from pwrhub.boost import Booster, SystemBackend
 from pwrhub.db import Database
@@ -113,12 +114,15 @@ class MonitorEngine:
         scanner: ProcessScanner | None = None,
         system: SystemReader | None = None,
         backend: SystemBackend | None = None,
+        fps: fps_mod.FpsReader | None = None,
     ):
         self._db = db
         self._scanner = scanner or ProcessScanner()
         self._system = system or SystemReader()
         self._tracker = SessionTracker(db)
         self._booster = Booster(db, backend)
+        self._fps = fps if fps is not None else fps_mod.FpsReader()
+        self._fps_wanted: bool | None = None   # kayıt başında ayardan okunur
         self._exe_names: dict[str, set[str]] = {}   # kurulum klasörü -> exe adları (önbellek)
         self._matcher = GameMatcher([])
         self._names: dict[int, str] = {}
@@ -161,6 +165,15 @@ class MonitorEngine:
         running = self._matcher.match(procs)
         events = self._tracker.update(set(running), now)
 
+        if self._tracker.active:
+            if self._fps_wanted is None:
+                self._fps_wanted = self._db.get_flag(fps_mod.KEY_ENABLED, True)
+            if self._fps_wanted:
+                self._fps.start()   # zaten çalışıyorsa bir şey yapmaz
+        elif self._fps_wanted is not None:
+            self._fps_wanted = None
+            self._fps.stop()
+
         if recording:
             self._record(now, procs, running)
         elif self._recorded:
@@ -196,6 +209,7 @@ class MonitorEngine:
     def shutdown(self) -> None:
         """Uygulama kapanırken süren oturumları kapatır ve notlarını yazar."""
         self._booster.release()
+        self._fps.stop()
         self._flush()
         for event in self._tracker.close_all():
             if event.session_id is not None:
@@ -242,7 +256,12 @@ class MonitorEngine:
             if not mine:
                 continue  # oyun kısa süreliğine kayboldu (bekleme süresinde)
             pids = {p.pid for p in mine}
-            self._pending.append((session_id, build_sample(now, system, procs, pids, io_rates)))
+            sample = build_sample(now, system, procs, pids, io_rates)
+            frames = self._fps.take(pids)
+            if frames is not None:
+                sample.fps, sample.fps_low, sample.frame_spikes = frames.fps, frames.fps_low, frames.spikes
+            self._pending.append((session_id, sample))
+        self._fps.collector.clear()   # oyunlara ait olmayan kareler (masaüstü vb.)
 
     def _score_session(self, game_id: int, session_id: int) -> None:
         self._flush()

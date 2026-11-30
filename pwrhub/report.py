@@ -8,6 +8,12 @@
   gpu   ekran kartı kullanımı (ölçülebildiyse)
   vram  ekran kartı belleği doluluğu (ölçülebildiyse)
   temp  ekran kartı sıcaklığı, °C (ölçülebildiyse)
+  ctemp işlemci sıcaklığı, °C (ölçülebildiyse)
+
+FPS ölçülebildiyse rapora ayrıca ortalama FPS, %1 düşük FPS, takılma karesi
+sayısı ve en sert FPS düşüşünün sebebi eklenir. FPS zorlanma notunu
+değiştirmez: not bilgisayarın ne kadar zorlandığını anlatır, FPS ise oyunun
+nasıl aktığını.
 
 Zorlanma notu nasıl hesaplanır?
   1. Her ölçümde her kaynak için bir "zorlanma" hesaplanır: kaynak rahat
@@ -156,6 +162,16 @@ class WorstMoment:
 
 
 @dataclass
+class FpsSummary:
+    average: float           # oturumun ortalama FPS'i
+    low: float               # %1 düşük FPS ortalaması
+    spikes: int              # gözle görülür takılma karesi sayısı
+    worst_ts: datetime | None = None   # en sert düşüşün anı
+    worst_low: float = 0.0
+    worst_resource: str = ""           # o an zorlanan kaynak (yoksa boş)
+
+
+@dataclass
 class Report:
     score: int
     label: str
@@ -167,6 +183,7 @@ class Report:
     worst: WorstMoment | None
     available: set[str] = field(default_factory=set)   # ölçülebilen isteğe bağlı kaynaklar
     lines: list[str] = field(default_factory=list)     # sade dilde yorumlar
+    fps: FpsSummary | None = None
 
     @property
     def has_gpu(self) -> bool:
@@ -276,6 +293,44 @@ def _advice(worst: WorstMoment) -> str:
             "olur; oyun bir SSD'ye kuruluysa daha az hissedilir.")
 
 
+# %1 düşük FPS ortalamanın bu oranının altına inerse "sert düşüş" sayılır.
+DROP_RATIO = 0.5
+
+
+def _fps_summary(samples: list[Sample]) -> FpsSummary | None:
+    measured_fps = [s for s in samples if s.fps is not None and s.fps_low is not None]
+    if not measured_fps:
+        return None
+    average = sum(s.fps for s in measured_fps) / len(measured_fps)
+    summary = FpsSummary(
+        average=average,
+        low=sum(s.fps_low for s in measured_fps) / len(measured_fps),
+        spikes=sum(s.frame_spikes for s in measured_fps),
+    )
+    worst = min(measured_fps, key=lambda s: s.fps_low)
+    if worst.fps_low < average * DROP_RATIO:
+        level, resource = sample_strain(worst)
+        summary.worst_ts, summary.worst_low = worst.ts, worst.fps_low
+        summary.worst_resource = resource if level > 0 else ""
+    return summary
+
+
+def _fps_lines(summary: FpsSummary) -> list[str]:
+    lines = [f"Oyun ortalama {round(summary.average)} FPS ile aktı; en yavaş karelerde "
+             f"(%1 düşük) {round(summary.low)} FPS'e indi."]
+    if summary.spikes:
+        lines.append(f"Oturum boyunca {summary.spikes} kez gözle görülebilecek takılma "
+                     "(normalden çok uzun süren kare) oldu.")
+    if summary.worst_ts is not None:
+        when = f"En sert düşüş saat {summary.worst_ts:%H:%M} civarındaydı ({round(summary.worst_low)} FPS)"
+        if summary.worst_resource:
+            lines.append(f"{when}; o sırada {RESOURCE_NAMES[summary.worst_resource]} zorlanıyordu.")
+        else:
+            lines.append(f"{when}; o anda bilgisayarın kaynakları rahattı. Bu tür düşüşler genelde "
+                         "oyunun kendisinden kaynaklanır (yeni bölüm yüklemesi, gölgelendirici derleme).")
+    return lines
+
+
 def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) -> Report | None:
     """Bir oturumun örneklerinden rapor üretir. Örnek yoksa None döner.
 
@@ -309,7 +364,8 @@ def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) 
     }
     worst = _find_worst(samples, game_name)
 
-    lines: list[str] = []
+    fps = _fps_summary(samples)
+    lines: list[str] = _fps_lines(fps) if fps else []
     if worst is None:
         lines.append("Bilgisayarın bu oturumda hiç zorlanmadı; ölçülen bütün kaynaklar hep rahattı.")
     else:
@@ -339,7 +395,7 @@ def analyze(samples: list[Sample], game_name: str = "Oyun", memory_gb: int = 0) 
         lines.append("Not: Bu oturumda ekran kartı ölçülemedi; ekran kartından kaynaklanan "
                      "takılmalar bu rapora yansımaz.")
 
-    return Report(score, label, level, average, peak, game_average, over, worst, available, lines)
+    return Report(score, label, level, average, peak, game_average, over, worst, available, lines, fps)
 
 
 # Önceki oturumlarla karşılaştırmada "belirgin fark" sayılan not farkı
@@ -377,6 +433,9 @@ def as_text(result: Report, game_name: str, started: datetime, duration: str,
         "",
     ]
     lines += [f"- {line}" for line in result.lines + (extra or [])]
+    if result.fps:
+        lines += ["", f"FPS: ortalama {round(result.fps.average)}, %1 düşük {round(result.fps.low)}, "
+                      f"takılma karesi {result.fps.spikes}"]
     lines += ["", "Kaynak: ortalama / en yüksek"]
     for resource in RESOURCES:
         if resource in OPTIONAL and resource not in result.available:

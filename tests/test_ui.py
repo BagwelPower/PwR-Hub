@@ -607,3 +607,43 @@ def test_options_dialog_explains_unused_manual_settings(window):
     dialog = GameOptionsDialog(game)
     texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
     assert "artık kullanılmıyor" in texts and '"-windowed"' in texts and "yönetici" in texts
+
+
+def test_report_shows_fps_chart_when_measured(window):
+    hades = next(g for g in window._db.list_games() if g.name == "Hades")
+    start = datetime.now().replace(microsecond=0) - timedelta(minutes=30)
+    session_id = window._db.start_session(hades.id, start)
+    window._db.touch_session(session_id, start + timedelta(minutes=20))
+    for i in range(40):
+        window._db.add_sample(session_id, Sample(start + timedelta(seconds=3 * i), cpu=30, mem=40, disk=5,
+                                                 fps=144 if i != 20 else 90, fps_low=120 if i != 20 else 30,
+                                                 frame_spikes=3 if i == 20 else 0))
+    dialog = GameDialog(window._db, window._db.get_game(hades.id), session_id)
+    dialog.show()
+    QApplication.processEvents()
+    panel = dialog._report
+    assert panel._fps_chart.isVisible() and len(panel._fps_chart._times) == 40
+    assert panel._fps_chart._max == 150 and panel._fps_chart._label(144) == "144"
+    assert "FPS" in panel._text.text() and "3 kez" in panel._text.text()
+    dialog.close()
+
+
+def test_settings_dialog_fps_section(window, monkeypatch):
+    from pwrhub import fps
+    from pwrhub.ui.settings_dialog import SettingsDialog
+
+    monkeypatch.setattr(fps, "bundled_exe", lambda: "PresentMon.exe")
+    monkeypatch.setattr(fps, "has_permission", lambda: False)
+    dialog = SettingsDialog(window._db)
+    assert dialog.fps.isChecked() and not dialog.fps_permission.isHidden()
+    asked = []
+    monkeypatch.setattr(fps, "request_permission", lambda: asked.append(1))
+    monkeypatch.setattr("pwrhub.ui.settings_dialog.QMessageBox.information", lambda *a, **k: None)
+    dialog._grant_fps_permission()
+    assert asked == [1]
+    dialog.fps.setChecked(False)
+    assert window._db.get_flag(fps.KEY_ENABLED, True) is False
+
+    monkeypatch.setattr(fps, "has_permission", lambda: True)
+    dialog._refresh_fps()
+    assert dialog.fps_permission.isHidden() and "Hazır" in dialog.fps_status.text()

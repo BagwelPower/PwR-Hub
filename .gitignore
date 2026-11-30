@@ -6,6 +6,7 @@
 PwRHub.exe
 __pycache__/
 build/
+pwrhub/tools/PresentMon*
 dist/
 pwr-hub.zip
 venv/
