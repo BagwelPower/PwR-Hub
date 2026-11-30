@@ -1,17 +1,23 @@
 """Derleme sunucusunda FPS ölçümünü uçtan uca dener (bilgi amaçlı).
 
-Direct3D ile çizilen küçük, hareketli bir Qt Quick penceresi açar, PwR Hub'ın
-FPS okuyucusunu bu sürece yöneltir ve ölçülen değerleri yazar.
+Direct3D ile çizilen küçük, hareketli bir Qt Quick penceresi açar ve:
+  1. PresentMon'u doğrudan çalıştırıp çıktısını dosyaya yazdırır (aracın
+     kendisi kare görüyor mu?),
+  2. PwR Hub'ın FPS okuyucusunu bu sürece yöneltir (bizim okuma yolumuz
+     çalışıyor mu?).
 """
 
 import logging
 import os
+import subprocess
 import sys
 import time
 
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtQuick import QQuickView
+os.environ.setdefault("QSG_INFO", "1")   # Qt Quick hangi grafik arayüzünü kullanıyor?
+
+from PySide6.QtCore import QTimer, QUrl  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtQuick import QQuickView  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pwrhub import fps  # noqa: E402
@@ -28,19 +34,43 @@ Rectangle {
 """
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
+temp = os.environ.get("RUNNER_TEMP", ".")
 app = QGuiApplication(sys.argv)
-reader = fps.FpsReader()
-print("izin:", fps.has_permission(), "kullanılabilir:", reader.available)
-reader.start()
-time.sleep(2)   # PresentMon'un izleme oturumunu açması için
-
-path = os.path.join(os.environ.get("RUNNER_TEMP", "."), "fps_check.qml")
+path = os.path.join(temp, "fps_check.qml")
 with open(path, "wb") as handle:
     handle.write(QML)
 view = QQuickView()
 view.setSource(QUrl.fromLocalFile(path))
 view.show()
 
+mode = sys.argv[1] if len(sys.argv) > 1 else "reader"
+if mode == "file":
+    out = os.path.join(temp, "presentmon.csv")
+    tool = subprocess.Popen([str(fps.bundled_exe()), "--output_file", out, "--session_name", "PwRHubCheck",
+                             "--stop_existing_session", "--timed", "8", "--terminate_after_timed"])
+    QTimer.singleShot(12000, app.quit)
+    app.exec()
+    print("PresentMon çıkış kodu:", tool.wait(timeout=30))
+    try:
+        with open(out, encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().splitlines()
+    except OSError as exc:
+        print("çıktı dosyası yok:", exc)
+        sys.exit(0)
+    print("satır sayısı:", len(lines))
+    print("başlık:", lines[0] if lines else "-")
+    apps = {}
+    for line in lines[1:]:
+        name = line.split(",")[0]
+        apps[name] = apps.get(name, 0) + 1
+    print("uygulamalar:", apps, "bu süreç:", os.getpid())
+    for line in lines[1:4]:
+        print("örnek:", line)
+    sys.exit(0)
+
+reader = fps.FpsReader()
+print("izin:", fps.has_permission(), "kullanılabilir:", reader.available)
+reader.start()
 results = []
 
 
@@ -53,8 +83,7 @@ def measure():
 timer = QTimer()
 timer.timeout.connect(measure)
 timer.start(3000)
-QTimer.singleShot(13000, app.quit)
+QTimer.singleShot(16000, app.quit)
 app.exec()
 reader.stop()
-measured = [r for r in results if r]
-print("sonuç:", "FPS ölçüldü" if measured else "kare görülmedi")
+print("sonuç:", "FPS ölçüldü" if any(results) else "kare görülmedi")

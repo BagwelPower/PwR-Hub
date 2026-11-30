@@ -45,7 +45,7 @@ def _setup_logging() -> None:
 
 def main() -> int:
     _setup_logging()
-    i18n.set_language(i18n.resolve(i18n.saved_setting(config.data_dir())))
+    i18n.set_language(i18n.startup_language(config.data_dir(), existing_user=config.db_path().exists()))
 
     app = QApplication(sys.argv)
     app.setApplicationName("PwR Hub")

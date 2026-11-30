@@ -76,6 +76,19 @@ def saved_setting(data_dir: Path) -> str:
     return value if value in {AUTO} | {code for code, _name in LANGUAGES} else AUTO
 
 
+def startup_language(data_dir: Path, existing_user: bool) -> str:
+    """Açılışta kullanılacak dil. Daha önce dil seçilmemişse yeni kullanıcıda
+    Windows'un dili, eski sürümden gelen kullanıcıda Türkçe kullanılır (eski
+    sürümler yalnızca Türkçeydi; güncelleme sonrası dil kendiliğinden değişmesin)."""
+    if not (Path(data_dir) / FILE_NAME).is_file() and existing_user:
+        try:
+            save_setting(data_dir, "tr")
+        except OSError:
+            pass
+        return "tr"
+    return resolve(saved_setting(data_dir))
+
+
 def save_setting(data_dir: Path, value: str) -> None:
     (Path(data_dir) / FILE_NAME).write_text(value, encoding="utf-8")
 

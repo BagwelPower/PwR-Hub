@@ -6,7 +6,11 @@
 
 Windows için açık kaynaklı oyun başlatıcısı ve performans izleme aracı.
 
-PwR Hub, farklı yerlerdeki oyunlarını (Steam, Epic Games, kendi klasörlerin)
+*An open-source game launcher and performance monitor for Windows. The app is
+available in Turkish and English (Settings → Language). [English summary below.](#in-english)*
+
+PwR Hub, farklı yerlerdeki oyunlarını (Steam, Epic Games, GOG, Ubisoft, EA app,
+Battle.net, kendi klasörlerin)
 tek bir kütüphanede toplar ve tek tıkla başlatır. Ne kadar oynadığını kaydeder,
 oyun sırasında bilgisayarının ne kadar zorlandığını ölçer ve oyun bitince
 takılmanın olası sebebini sade bir dille anlatır.
@@ -37,7 +41,8 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 ### Oyun kütüphanesi
 
 - Oyunları kendiliğinden bulur: **Steam** (birden fazla diskteki kütüphaneler
-  dahil), **Epic Games**, **GOG Galaxy** ve **Ubisoft Connect**.
+  dahil), **Epic Games**, **GOG Galaxy**, **Ubisoft Connect**, **EA app** ve
+  **Battle.net**.
 - Elle eklediğin klasörlerdeki oyunları ya da tek tek seçtiğin `.exe` dosyalarını ekler.
   Önce elle eklediğin bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
 - Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir; kart boyutu
@@ -82,6 +87,16 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 - **Raporu kopyala** düğmesiyle rapor düz metin olarak panoya alınır (forumda ya
   da Discord'da yardım istemek için).
 - Deneysel olarak **işlemci sıcaklığı** da kaydedilir (aşağıda *Bilinen sınırlar*).
+- **FPS ve kare süresi:** oyunun ortalama FPS'i, %1 düşük FPS'i ve gözle
+  görülen takılmalar (normalden çok uzun süren kareler) kaydedilir. Raporda
+  FPS grafiği ve en sert FPS düşüşünün sebebi yer alır: *"En sert düşüş saat
+  21:40 civarındaydı (31 FPS); o sırada bellek zorlanıyordu."* Ölçüm Intel'in
+  açık kaynaklı [PresentMon](https://github.com/GameTechDev/PresentMon) aracıyla
+  Windows'un kendi kayıtlarından yapılır: oyuna hiçbir şey eklenmez, hile
+  koruma sistemleriyle sorun çıkarmaz. Windows bu kayıtları yalnızca izin
+  verilen hesaplara gösterdiği için ilk seferde **Ayarlar → FPS ölçümü →
+  İzin ver** ile bir kez yönetici onayı verip Windows oturumunu kapatıp açman
+  gerekir.
 
 ### Optimizasyon
 
@@ -113,7 +128,7 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 
 ### Ayarlar ve veriler
 
-- **⋯ → Ayarlar** penceresinde: Windows ile başlatma, arka planda çalışma, oyun
+- **⋯ → Ayarlar** penceresinde: arayüz dili (Türkçe / English), Windows ile başlatma, arka planda çalışma, oyun
   sonu raporu, güncelleme bildirimi ve **mola hatırlatıcısı** (uzun oturumlarda
   1 / 1,5 / 2 / 3 saatte bir bildirim; varsayılan kapalı).
 - Veritabanının **her gün yedeği** alınır (son 5 gün saklanır). Dosya bozulursa
@@ -278,6 +293,14 @@ demek değildir. VRAM dolunca dokular diske taşar ve oyun takılır; ekran kart
   değerler gösterilmez. Tam doğru işlemci sıcaklığı çekirdek düzeyinde bir
   sürücü gerektirir; virüs programları bunu genelde zararlı saydığı ve yönetici
   izni gerektiği için PwR Hub bu yolu bilerek kullanmaz.
+- **FPS ölçümü** PresentMon ile yapılır ve Windows'un "Performans Günlüğü
+  Kullanıcıları" grubunda olmayı gerektirir (*Ayarlar → FPS ölçümü → İzin ver*,
+  sonra oturumu kapatıp aç). İzin yoksa FPS ölçülmez, diğer her şey çalışır.
+  Oyun açık değilken PresentMon çalışmaz.
+- **EA app ve Battle.net** oyunları, bu uygulamaların Windows'a yazdığı kurulum
+  kayıtlarından bulunur. EA oyunları doğrudan oyun dosyasından açılır (gerekirse
+  EA app'i kendisi açar); Battle.net'te tanınan oyunlar Battle.net'in "başlat"
+  komutuyla, tanınmayanlar oyun dosyasıyla açılır.
 - Hile koruması olan bazı oyunlarda oyunun kendi işlemci/bellek payı
   okunamayabilir; oturum süresi yine de kaydedilir.
 - Eşikler genel değerlerdir; her bilgisayar ve oyun için kusursuz değildir.
@@ -339,7 +362,7 @@ pwrhub/
   vdf.py            Steam'in VDF/ACF dosya biçimi için ayrıştırıcı
   library.py        Bütün kaynakları tarayıp veritabanını günceller
   launcher.py       Oyun başlatma
-  scanners/         Steam, Epic, GOG, Ubisoft ve klasör tarayıcıları
+  scanners/         Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve klasör tarayıcıları
   registry.py       Windows kayıt defterini okuma (testlerde sahtesi kullanılır)
   cmdline.py        Komut satırı ayrıştırma ve kurma
   procscan.py       Çalışan programları ve sistem kullanımını okur (psutil)
@@ -356,6 +379,8 @@ pwrhub/
   export.py         Oynama geçmişini CSV'ye aktarır
   sysinfo.py        Donanım bilgisi ve disk doluluğu
   thermal.py        İşlemci sıcaklığı (deneysel)
+  fps.py            FPS ve kare süresi ölçümü (PresentMon)
+  i18n.py           Arayüz dili; çeviriler locale/ klasöründe
   reminder.py       Mola hatırlatıcısı
   backup.py         Günlük yedek ve bozuk veritabanından kurtarma
   crash.py          Beklenmeyen hatalarda günlük ve kullanıcıya bilgi
@@ -363,6 +388,7 @@ pwrhub/
   ui/               PySide6 arayüzü (ızgara, istatistik sayfası, grafikler, rapor)
   assets/           Logo dosyaları (SVG, PNG, .ico)
 tools/make_logo.py  Logoyu yeniden üretir (yalnızca logo değişecekse)
+tools/fps_check.py  Derleme sunucusunda FPS ölçümünü uçtan uca dener
 pwrhub.spec         .exe tarifi: tek dosya ya da kurulum için klasör (PyInstaller)
 installer/          Kurulum sihirbazı (Inno Setup)
 build.bat           Windows'ta .exe üretir
@@ -404,14 +430,43 @@ Sonraki fikirler:
   kurtarma, hata penceresi
 - [x] **1.0.0:** sistem bilgisi ve disk uyarısı, işlemci sıcaklığı (deneysel),
   rapor karşılaştırma ve kopyalama, mola hatırlatıcısı
-- [ ] İngilizce arayüz
-- [ ] EA app ve Battle.net oyunlarını bulma
-- [ ] FPS ve kare süresi ölçümü
+- [x] **1.1.0:** İngilizce arayüz
+- [x] **1.1.0:** EA app ve Battle.net oyunlarını bulma
+- [x] **1.1.0:** FPS ve kare süresi ölçümü (PresentMon)
+- [ ] Oyun açıkken küçük bir ekran üstü FPS göstergesi (oyuna dokunmadan, ayrı pencere)
+- [ ] Xbox (Microsoft Store) oyunlarını bulma
 
 Kapsam dışı: ekran kartı ayarlarını değiştirme (overclock, fan hızı, sürücü),
 oyunların grafik ayar dosyalarını değiştirme, oyun içi filtreler, ekran kaydı,
 mod tarama ve güvenlik özellikleri.
 
+## In English
+
+PwR Hub is an open-source game launcher and performance monitor for Windows.
+
+- **Library:** finds Steam, Epic Games, GOG Galaxy, Ubisoft Connect, EA app and
+  Battle.net games automatically; add any other game folder or `.exe` yourself.
+  Search, sort, favorites, filters, custom covers and per-game launch options.
+- **Play statistics:** sessions are recorded however you start the game; daily
+  and weekly charts, total time per game.
+- **Stutter detective:** while you play, processor (including the busiest core),
+  memory, disk, graphics card, VRAM, temperatures and **FPS / frame times** are
+  recorded. After the game you get a 0-100 strain score and a plain-language
+  explanation of what slowed things down and which program was responsible.
+- **Optimization:** live usage, your computer's specs, low-disk warning, closing
+  background programs, and an optional Game Mode that undoes everything when the
+  game closes.
+- **Your data stays on your computer.** The only network request is the optional
+  update check (at most once a day, asking GitHub for the latest version number).
+
+Switch the interface language in **⋯ → Settings → Language**. Download the
+installer or the portable `PwRHub.exe` from
+[Releases](https://github.com/BagwelPower/PwR-Hub/releases/latest).
+
 ## Lisans
 
 [MIT](LICENSE)
+
+FPS ölçümü için paketle birlikte gelen PresentMon, Intel Corporation'ın MIT
+lisanslı yazılımıdır; lisans metni `pwrhub/tools/PresentMon-LICENSE.txt`
+dosyasıyla birlikte dağıtılır.

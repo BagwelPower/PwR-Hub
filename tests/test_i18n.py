@@ -80,3 +80,16 @@ def test_no_untranslated_turkish_strings_in_code():
             if not inside:
                 found.append(f"{path.relative_to(root.parent)}:{node.lineno}: {node.value[:70]!r}")
     assert not found, "tr() ile işaretlenmemiş Türkçe metinler:\n" + "\n".join(found)
+
+
+def test_existing_users_keep_turkish(tmp_path, monkeypatch):
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    assert i18n.startup_language(tmp_path, existing_user=True) == "tr"     # eski sürümden gelen
+    assert i18n.saved_setting(tmp_path) == "tr"
+    fresh = tmp_path / "yeni"
+    fresh.mkdir()
+    assert i18n.startup_language(fresh, existing_user=False) == "en"      # yeni kullanıcı: Windows dili
+    i18n.save_setting(fresh, "auto")
+    assert i18n.startup_language(fresh, existing_user=True) == "en"       # bilerek "Windows diliyle aynı"
+    (fresh / i18n.FILE_NAME).write_text("bozuk", encoding="utf-8")
+    assert i18n.saved_setting(fresh) == "auto"

@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 1.1.0
+
+- **İngilizce arayüz:** *Ayarlar → Genel → Dil / Language*. Varsayılan dil Windows'un dilidir.
+- **EA app** ve **Battle.net** oyunları kendiliğinden bulunur; kütüphanede filtreleri var.
+- **FPS ve kare süresi ölçümü** (PresentMon): ortalama FPS, %1 düşük FPS, takılma kareleri,
+  raporda FPS grafiği ve en sert düşüşün sebebi. *Ayarlar → FPS ölçümü*'nden açılıp kapatılır.
+- Rapordaki tablo başlığı "Kaynak" yerine "Donanım".
+
 ## 1.0.0
 
 **Başlatıcı**

@@ -59,14 +59,10 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8
         run: |
-          $out = Join-Path $env:RUNNER_TEMP "pm.csv"
-          $p = Start-Process pwrhub\tools\PresentMon.exe -ArgumentList "--output_stdout", "--session_name", "PwRHubCI", "--stop_existing_session" -RedirectStandardOutput $out -PassThru -NoNewWindow
-          Start-Sleep -Seconds 5
-          if (-not $p.HasExited) { $p.Kill() } else { Write-Host "PresentMon kendiliğinden kapandı: $($p.ExitCode)" }
-          logman stop PwRHubCI -ets
-          Write-Host "--- PresentMon çıktısının başı ---"
-          Get-Content $out -TotalCount 5
-          python tools\fps_check.py
+          Write-Host "--- PresentMon dosyaya yazıyor ---"
+          python tools\fps_check.py file
+          Write-Host "--- PwR Hub okuyucusu ---"
+          python tools\fps_check.py reader
 
       - name: Taşınabilir PwRHub.exe derle
         run: python -m PyInstaller --noconfirm --clean pwrhub.spec
