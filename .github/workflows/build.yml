@@ -58,7 +58,11 @@ jobs:
         shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
+          GH_TOKEN: ${{ github.token }}
         run: |
+          Write-Host "--- PresentMon yayın dosyaları ve örnek kayıtlar ---"
+          gh release view -R GameTechDev/PresentMon --json assets -q '.assets[].name'
+          gh api "repos/GameTechDev/PresentMon/git/trees/main?recursive=1" -q '.tree[].path' | Select-String -Pattern '\.(etl|csv)$' | Select-Object -First 40
           Write-Host "--- PresentMon dosyaya yazıyor ---"
           python tools\fps_check.py file
           Write-Host "--- PwR Hub okuyucusu ---"
