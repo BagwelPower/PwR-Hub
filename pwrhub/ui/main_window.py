@@ -661,11 +661,11 @@ class MainWindow(QMainWindow):
             self._empty_text.setText("Farklı bir ad yazmayı dene.")
         elif self._scan_thread is not None:
             self._empty_title.setText("Oyunların aranıyor…")
-            self._empty_text.setText("Steam, Epic Games, GOG ve Ubisoft Connect kütüphanelerine bakılıyor.")
+            self._empty_text.setText("Steam, Epic Games, GOG, Ubisoft Connect, EA app ve Battle.net kütüphanelerine bakılıyor.")
         else:
             self._empty_title.setText("Henüz oyun bulunamadı")
             self._empty_text.setText(
-                "Steam, Epic Games, GOG ve Ubisoft Connect oyunları kendiliğinden bulunur.\n"
+                "Steam, Epic, GOG, Ubisoft, EA app ve Battle.net oyunları kendiliğinden bulunur.\n"
                 "Başka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin."
             )
         self._empty_add.setVisible(not searching and self._scan_thread is None)

@@ -71,12 +71,31 @@ def _run_exe(exe: Path, args: str = "", as_admin: bool = False,
         raise LaunchError(f"Oyun başlatılamadı:\n{exc}") from exc
 
 
+def _launch_battlenet(uri: str) -> bool:
+    """Battle.net oyununu uygulamanın kendi "başlat" komutuyla açar. Adres
+    (battlenet://Pro) yalnızca oyunun sayfasını açtığından bu yol tercih edilir.
+    Battle.net bulunamazsa False döner ve adres denenir."""
+    from pwrhub.scanners.battlenet import battlenet_exe
+
+    code = uri.split("://", 1)[1].strip("/")
+    exe = battlenet_exe() if sys.platform == "win32" else ""
+    if not exe or not code:
+        return False
+    try:
+        subprocess.Popen(f'"{exe}" --exec="launch {code}"', cwd=str(Path(exe).parent))
+    except OSError:
+        return False
+    return True
+
+
 def launch(game: Game) -> subprocess.Popen | None:
     """Oyunu başlatır.
 
     Doğrudan çalıştırılan oyunlarda süreç nesnesi döner (2. aşamadaki oturum
     takibi bunu kullanacak); başlatıcı adresiyle açılanlarda None döner.
     """
+    if game.launch_uri.lower().startswith("battlenet://") and _launch_battlenet(game.launch_uri):
+        return None
     if game.launch_uri:
         try:
             _open_uri(game.launch_uri)

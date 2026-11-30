@@ -11,6 +11,8 @@ SOURCE_EPIC = "epic"
 SOURCE_MANUAL = "manual"
 SOURCE_GOG = "gog"
 SOURCE_UBISOFT = "ubisoft"
+SOURCE_EA = "ea"
+SOURCE_BATTLENET = "battlenet"
 
 # Arayüzde gösterilecek kaynak adları
 SOURCE_LABELS = {
@@ -18,6 +20,8 @@ SOURCE_LABELS = {
     SOURCE_EPIC: "Epic Games",
     SOURCE_GOG: "GOG",
     SOURCE_UBISOFT: "Ubisoft Connect",
+    SOURCE_EA: "EA app",
+    SOURCE_BATTLENET: "Battle.net",
     SOURCE_MANUAL: "Elle eklendi",
 }
 

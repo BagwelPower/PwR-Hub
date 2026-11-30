@@ -23,6 +23,7 @@ def installed_dirs(monkeypatch):
     """Kayıttaki klasörler bu testlerde "diskte var" sayılır."""
     monkeypatch.setattr("pwrhub.scanners.ubisoft._exists", lambda path: True)
     monkeypatch.setattr("pwrhub.scanners.gog._exists", lambda path: True)
+    monkeypatch.setattr("pwrhub.scanners.battlenet._exists", lambda path: True)
 
 
 @pytest.fixture
@@ -215,3 +216,103 @@ def test_store_fallback_ignores_manual_only_options(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, cwd: calls.append(args) or "proc")
     assert launcher.launch(game) == "proc"
     assert calls == [build_args(str(exe), "-epic")]          # -windowed ve yönetici kullanılmadı
+
+
+UNINSTALL64 = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+
+EA_NEW = """<?xml version="1.0" encoding="utf-8"?>
+<DiPManifest version="4.0">
+  <gameTitles>
+    <gameTitle locale="de_DE">Sternenfahrt</gameTitle>
+    <gameTitle locale="en_US">Star Voyage</gameTitle>
+  </gameTitles>
+  <contentIDs><contentID>1035052</contentID><contentID>1035053</contentID></contentIDs>
+  <runtime>
+    <launcher uid="1"><filePath>[HKEY_LOCAL_MACHINE\\SOFTWARE\\EA\\Star\\Install Dir]bin\\star_trial.exe</filePath>
+      <trial>1</trial></launcher>
+    <launcher uid="2"><filePath>[HKEY_LOCAL_MACHINE\\SOFTWARE\\EA\\Star\\Install Dir]bin\\star.exe</filePath>
+      <parameters>-dx12</parameters><trial>0</trial><requires64BitOS>1</requires64BitOS></launcher>
+  </runtime>
+</DiPManifest>"""
+
+EA_OLD = """<game manifestVersion="3.0">
+  <metadata><localeInfo locale="en_US"><title>Old Racer</title></localeInfo></metadata>
+  <contentIDs><contentID>71234</contentID></contentIDs>
+  <runtime><launcher><filePath>[HKEY_LOCAL_MACHINE\\SOFTWARE\\EA\\Racer\\Install Dir]missing.exe</filePath></launcher></runtime>
+</game>"""
+
+
+def _ea_game(folder, manifest):
+    (folder / "__Installer").mkdir(parents=True)
+    (folder / "__Installer" / "installerdata.xml").write_text(manifest, encoding="utf-8")
+
+
+def test_scan_ea_reads_manifests_from_uninstall_and_library(fake_registry, tmp_path):
+    from pwrhub.scanners.ea import scan_ea
+
+    star = tmp_path / "Başka" / "Star Voyage"
+    _ea_game(star, EA_NEW)
+    make_exe(star / "bin" / "star.exe")
+    make_exe(star / "bin" / "star_trial.exe")
+    fake_registry[f"{UNINSTALL64}\\{{ABC}}"] = {"DisplayName": "Star Voyage™", "InstallLocation": f'"{star}"'}
+    fake_registry[f"{UNINSTALL64}\\Not EA"] = {"DisplayName": "Notepad", "InstallLocation": str(tmp_path)}
+
+    library = tmp_path / "EA Games"
+    racer = library / "Old Racer"
+    _ea_game(racer, EA_OLD)
+    make_exe(racer / "Racer.exe", size_kb=4096)
+    (library / "Boş klasör").mkdir()
+    _ea_game(library / "Epic Kopyası", EA_OLD.replace("71234", "5"))
+    (library / "Epic Kopyası" / ".egstore").mkdir()
+    steam_copy = tmp_path / "steamapps" / "common" / "Star"
+    _ea_game(steam_copy, EA_OLD.replace("71234", "6"))
+    make_exe(steam_copy / "s.exe")
+    fake_registry[f"{UNINSTALL64}\Steam EA"] = {"InstallLocation": str(steam_copy)}
+    _ea_game(library / "Bozuk", "<bu xml değil")
+
+    games = {g.source_id: g for g in scan_ea(roots=[library, tmp_path / "yok"])}
+    assert set(games) == {"1035052", "71234"}
+    assert games["1035052"].name == "Star Voyage"
+    assert games["1035052"].exe_path == str(star / "bin" / "star.exe")       # deneme sürümü değil
+    assert games["1035052"].launch_args == "-dx12" and games["1035052"].launches_exe
+    assert games["71234"].name == "Old Racer"
+    assert games["71234"].exe_path == str(racer / "Racer.exe")               # tanımdaki dosya yoksa en olası exe
+
+
+def test_scan_battlenet_uses_launch_codes(fake_registry, tmp_path):
+    from pwrhub.scanners.battlenet import scan_battlenet, uid_of
+
+    agent = r'"C:\ProgramData\Battle.net\Agent\Blizzard Uninstaller.exe" --lang=trTR'
+    fake_registry[f"{UNINSTALL}\\Overwatch"] = {"DisplayName": "Overwatch", "InstallLocation": "C:\\Games\\Overwatch",
+                                               "UninstallString": f"{agent} --uid=prometheus --displayname=\"Overwatch\""}
+    other = tmp_path / "Yeni Oyun"
+    make_exe(other / "YeniOyun.exe")
+    fake_registry[f"{UNINSTALL}\\Yeni"] = {"DisplayName": "Yeni Oyun", "InstallLocation": str(other),
+                                          "UninstallString": f'{agent} --uid="yeni_oyun"'}
+    fake_registry[f"{UNINSTALL}\\Battle.net"] = {"DisplayName": "Battle.net", "InstallLocation": "C:\\B",
+                                                "UninstallString": f"{agent} --uid=battle.net"}
+    fake_registry[f"{UNINSTALL}\\Başka"] = {"DisplayName": "Başka", "InstallLocation": "C:\\X",
+                                           "UninstallString": "C:\\X\\unins000.exe --uid=x"}
+    games = {g.source_id: g for g in scan_battlenet()}
+    assert set(games) == {"prometheus", "yeni_oyun"}
+    assert games["prometheus"].launch_uri == "battlenet://Pro" and not games["prometheus"].exe_path
+    assert games["yeni_oyun"].exe_path == str(other / "YeniOyun.exe") and games["yeni_oyun"].launches_exe
+    assert uid_of('x.exe --UID=wow_classic --lang') == "wow_classic"
+
+
+def test_battlenet_games_start_through_battlenet_app(monkeypatch, tmp_path):
+    from pwrhub.models import SOURCE_BATTLENET
+
+    app = make_exe(tmp_path / "Battle.net" / "Battle.net.exe")
+    game = Game(source=SOURCE_BATTLENET, source_id="prometheus", name="Overwatch", launch_uri="battlenet://Pro")
+    calls, opened = [], []
+    monkeypatch.setattr(launcher.sys, "platform", "win32")
+    monkeypatch.setattr("pwrhub.scanners.battlenet.battlenet_exe", lambda: str(app))
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda cmd, cwd: calls.append((cmd, cwd)))
+    monkeypatch.setattr(launcher, "_open_uri", opened.append)
+    assert launcher.launch(game) is None
+    assert calls == [(f'"{app}" --exec="launch Pro"', str(app.parent))] and opened == []
+
+    monkeypatch.setattr("pwrhub.scanners.battlenet.battlenet_exe", lambda: "")
+    launcher.launch(game)                                  # Battle.net bulunamazsa adres açılır
+    assert opened == ["battlenet://Pro"]

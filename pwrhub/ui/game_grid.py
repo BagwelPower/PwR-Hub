@@ -37,6 +37,8 @@ FILTER_OPTIONS = [
     ("epic", "Epic Games"),
     ("gog", "GOG"),
     ("ubisoft", "Ubisoft"),
+    ("ea", "EA app"),
+    ("battlenet", "Battle.net"),
     ("manual", "Elle eklenen"),
 ]
 
