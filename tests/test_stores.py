@@ -316,3 +316,78 @@ def test_battlenet_games_start_through_battlenet_app(monkeypatch, tmp_path):
     monkeypatch.setattr("pwrhub.scanners.battlenet.battlenet_exe", lambda: "")
     launcher.launch(game)                                  # Battle.net bulunamazsa adres açılır
     assert opened == ["battlenet://Pro"]
+
+
+XBOX = (r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
+        r"\AppModel\Repository\Packages")
+
+GAME_CONFIG = """<?xml version="1.0" encoding="utf-8"?>
+<Game configVersion="1">
+  <Identity Name="Studio.SkyRacer" Publisher="CN=Studio" Version="1.2.0.0"/>
+  <ExecutableList><Executable Name="SkyRacer.exe" TargetDeviceFamily="PC" Id="Game"/></ExecutableList>
+  <ShellVisuals DefaultDisplayName="{name}" Square150x150Logo="Assets\\Logo.png" StoreLogo="Assets\\Store.png"/>
+</Game>"""
+
+APPX = """<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Properties><DisplayName>Sky Racer (manifest)</DisplayName></Properties>
+  <Applications><Application Id="{app}" Executable="SkyRacer.exe"/></Applications>
+</Package>"""
+
+
+def test_scan_xbox_finds_only_games_and_builds_shell_uri(fake_registry, tmp_path):
+    from pwrhub.scanners.xbox import family_name, scan_xbox
+
+    racer = tmp_path / "XboxGames" / "Sky Racer" / "Content"
+    racer.mkdir(parents=True)
+    (racer / "MicrosoftGame.config").write_text(GAME_CONFIG.format(name="Sky Racer"), encoding="utf-8")
+    (racer / "AppxManifest.xml").write_text(APPX.format(app="SkyRacerApp"), encoding="utf-8")
+    make_exe(racer / "SkyRacer.exe")
+    (racer / "Assets").mkdir()
+    (racer / "Assets" / "Logo.scale-200.png").write_bytes(b"png")
+
+    named_by_resource = tmp_path / "WindowsApps" / "Puzzle"
+    named_by_resource.mkdir(parents=True)
+    (named_by_resource / "MicrosoftGame.config").write_text(GAME_CONFIG.format(name="ms-resource:Title"),
+                                                            encoding="utf-8")
+    calculator = tmp_path / "WindowsApps" / "Calculator"      # oyun değil: MicrosoftGame.config yok
+    calculator.mkdir(parents=True)
+    (calculator / "AppxManifest.xml").write_text(APPX.format(app="App"), encoding="utf-8")
+
+    racer_full = "Studio.SkyRacer_1.2.0.0_x64__8wekyb3d8bbwe"
+    fake_registry[f"{XBOX}\\{racer_full}"] = {"PackageRootFolder": str(racer), "DisplayName": "@{x}"}
+    fake_registry[f"{XBOX}\\Studio.SkyRacer_1.1.0.0_x64__8wekyb3d8bbwe"] = {"PackageRootFolder": str(racer)}
+    fake_registry[f"{XBOX}\\Studio.Puzzle_1.0.0.0_neutral__abc123"] = {"PackageRootFolder": str(named_by_resource),
+                                                                       "DisplayName": "Bulmaca Ustası"}
+    fake_registry[f"{XBOX}\\Microsoft.WindowsCalculator_11.0_x64__8wekyb3d8bbwe"] = {
+        "PackageRootFolder": str(calculator)}
+    fake_registry[f"{XBOX}\\Silinmis_1.0_x64__zzz"] = {"PackageRootFolder": str(tmp_path / "yok")}
+
+    games = {g.name: g for g in scan_xbox()}
+    assert set(games) == {"Sky Racer", "Bulmaca Ustası"}
+    racer_game = games["Sky Racer"]
+    assert racer_game.launch_uri == "shell:AppsFolder\\Studio.SkyRacer_8wekyb3d8bbwe!SkyRacerApp"
+    assert racer_game.source_id == "studio.skyracer_8wekyb3d8bbwe" and not racer_game.exe_path
+    assert racer_game.cover_path.endswith("Logo.scale-200.png")
+    # Uygulama kimliği manifest yoksa MicrosoftGame.config'den alınır.
+    assert games["Bulmaca Ustası"].launch_uri.endswith("!Game")
+    assert family_name("A_1_x64__pub") == "A_pub"
+
+
+def test_xbox_games_are_tracked_by_install_folder(fake_registry, tmp_path):
+    from pwrhub.matching import GameMatcher
+    from pwrhub.procscan import ProcInfo
+    from pwrhub.scanners.xbox import scan_xbox
+
+    racer = tmp_path / "XboxGames" / "Sky Racer" / "Content"
+    racer.mkdir(parents=True)
+    (racer / "MicrosoftGame.config").write_text(GAME_CONFIG.format(name="Sky Racer"), encoding="utf-8")
+    fake_registry[f"{XBOX}\\Studio.SkyRacer_1_x64__pub"] = {"PackageRootFolder": str(racer)}
+    db = Database(tmp_path / "x.db")
+    from pwrhub.models import SOURCE_XBOX
+
+    db.sync_source(SOURCE_XBOX, scan_xbox())
+    game = db.list_games()[0]
+    matcher = GameMatcher([game])
+    assert matcher.game_for(ProcInfo(5, "SkyRacer.exe", str(racer / "SkyRacer.exe"))) == game.id
+    db.close()

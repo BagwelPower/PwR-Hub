@@ -284,13 +284,13 @@ def test_settings_dialog_saves_preferences(window, tmp_path, monkeypatch):
     )
 
     dialog = SettingsDialog(window._db)
-    assert dialog.tray.isChecked() and dialog.report.isChecked() and not dialog.updates.isChecked()
+    assert dialog.tray.isChecked() and dialog.report.isChecked() and dialog.updates.isChecked()
     dialog.tray.setChecked(False)
     dialog.report.setChecked(False)
-    dialog.updates.setChecked(True)
+    dialog.updates.setChecked(False)
     assert window._db.get_flag(KEY_CLOSE_TO_TRAY, True) is False
     assert window._db.get_flag(KEY_SHOW_REPORT, True) is False
-    assert updater.consent(window._db) == "1"
+    assert updater.enabled(window._db) is False
     assert "0 oturum" in dialog.usage.text()
 
     target = tmp_path / "disari.csv"
@@ -312,30 +312,29 @@ def test_report_popup_can_be_turned_off(window):
 def test_update_banner_flow(window, monkeypatch):
     from pwrhub import updater
 
-    # İlk açılış: izin sorulur, internete çıkılmaz.
+    # Varsayılan açık: soru sorulmadan arka planda denetim başlar.
     started = []
     monkeypatch.setattr("pwrhub.ui.main_window.BackgroundJob.start", lambda self, *a: started.append(1))
     window.check_for_updates()
-    assert window._banner.isVisible() and "haber versin mi" in window._banner.text.text()
-    window._banner.no.click()
-    assert not window._banner.isVisible() and updater.consent(window._db) == "0"
-    window.check_for_updates()
-    assert started == [] and not window._banner.isVisible()
-
-    # İzin verildi: arka planda denetim başlar; yeni sürüm varsa şerit görünür.
-    window._db.set_setting(updater.KEY_ENABLED, "1")
-    window.check_for_updates()
-    assert started == [1]
+    assert started == [1] and not window._banner.isVisible()
     window._on_update_result("v99.0.0")
     assert window._banner.isVisible() and "v99.0.0" in window._banner.text.text()
-    assert updater.is_due(window._db) is False                 # bugün yeniden sorulmaz
+    assert updater.is_due(window._db) is False                 # 6 saat içinde yeniden sorulmaz
     opened = []
     monkeypatch.setattr("pwrhub.ui.main_window.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
     window._banner.yes.click()
-    assert opened == [updater.RELEASES_PAGE] and not window._banner.isVisible()
+    assert opened == [updater.release_page("v99.0.0")] and not window._banner.isVisible()
+    assert opened[0].endswith("/releases/tag/v99.0.0")
 
-    window._on_update_result("v0.0.1")                          # eski sürüm: şerit çıkmaz
-    assert not window._banner.isVisible()
+    # Uygulama açık kaldıkça saatte bir yeniden bakılır.
+    assert window._update_timer.isActive() and window._update_timer.interval() == 3600 * 1000
+
+    # Kullanıcı kapattıysa hiç denetlenmez.
+    updater.set_enabled(window._db, False)
+    window._db.set_setting(updater.KEY_LAST, "")
+    window.check_for_updates()
+    assert started == [1]
+
 
 
 def test_game_dialog_overview_tab(window):
@@ -656,3 +655,23 @@ def test_settings_dialog_fps_section(window, monkeypatch):
     monkeypatch.setattr(fps, "has_permission", lambda: True)
     dialog._refresh_fps()
     assert dialog.fps_permission.isHidden() and "Hazır" in dialog.fps_status.text()
+
+
+def test_square_store_logo_is_drawn_as_icon(window, tmp_path, monkeypatch):
+    from PySide6.QtGui import QColor, QPixmap
+
+    from pwrhub.ui.covers import CoverCache
+
+    logo = QPixmap(150, 150)
+    logo.fill(QColor("#00ff00"))
+    path = tmp_path / "Logo.png"
+    logo.save(str(path))
+    drawn = []
+    original = CoverCache._draw_placeholder
+    monkeypatch.setattr(CoverCache, "_draw_placeholder",
+                        lambda self, painter, game, w, h, dpr, logo=None: (drawn.append(logo is not None),
+                                                                           original(self, painter, game, w, h,
+                                                                                    dpr, logo)))
+    game = Game(source="xbox", source_id="x", name="Sky Racer", cover_path=str(path))
+    pixmap = CoverCache().get(game)
+    assert not pixmap.isNull() and drawn == [True]     # kırpılmadı, simge olarak çizildi

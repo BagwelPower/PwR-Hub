@@ -87,11 +87,11 @@ class SettingsDialog(QDialog):
                                  tr("Oyun bitince performans raporunu göster"))
 
         self.updates = QCheckBox(tr("Yeni sürüm çıkınca haber ver"))
-        self.updates.setChecked(updater.consent(db) == "1")
-        self.updates.toggled.connect(lambda on: db.set_setting(updater.KEY_ENABLED, "1" if on else "0"))
+        self.updates.setChecked(updater.enabled(db))
+        self.updates.toggled.connect(lambda on: updater.set_enabled(db, on))
         general.body.addWidget(self.updates)
-        general.body.addWidget(_note(tr("Açıksa günde en fazla bir kez GitHub'a yalnızca \"en son "
-                                     "sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.")))
+        general.body.addWidget(_note(tr("Açıksa 6 saatte bir GitHub'a yalnızca \"en son sürüm hangisi\" diye "
+                                        "sorulur; hiçbir kişisel veri gönderilmez.")))
 
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("Mola hatırlatıcısı")))

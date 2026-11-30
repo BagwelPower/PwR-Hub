@@ -230,6 +230,10 @@ class MainWindow(QMainWindow):
 
         # Güncelleme denetimi açılıştan biraz sonra (açılışı yavaşlatmasın).
         QTimer.singleShot(6000, self.check_for_updates)
+        # Uygulama günlerce tepside açık kalabilir; yeni sürüm yine de fark edilsin.
+        self._update_timer = QTimer(self)
+        self._update_timer.timeout.connect(self.check_for_updates)
+        self._update_timer.start(60 * 60 * 1000)
 
     # ------------------------------------------------------------ arayüz kurulumu
 
@@ -395,16 +399,8 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------ güncelleme denetimi
 
     def check_for_updates(self) -> None:
-        consent = updater.consent(self._db)
-        if consent == "":
-            self._banner.ask(
-                tr("PwR Hub yeni sürüm çıkınca sana haber versin mi? Günde en fazla bir kez GitHub'a "
-                "yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez."),
-                tr("Evet, haber ver"), tr("Hayır"),
-                lambda: (self._db.set_setting(updater.KEY_ENABLED, "1"), self.check_for_updates()),
-                lambda: self._db.set_setting(updater.KEY_ENABLED, "0"),
-            )
-            return
+        """Zamanı geldiyse GitHub'da yeni sürüm var mı diye bakar. Açılışta ve
+        uygulama açık kaldıkça saatte bir çağrılır; asıl sıklığı updater belirler."""
         if not updater.is_due(self._db) or self._update_thread is not None:
             return
         # GitHub'daki en son sürüm arka planda sorulur (ağ yavaşsa arayüz beklemez).
@@ -424,9 +420,9 @@ class MainWindow(QMainWindow):
         self._banner.ask(
             tr('Yeni sürüm çıktı: <b>PwR Hub {latest}</b>').format(latest=latest),
             tr("İndirme sayfasını aç"), tr("Sonra"),
-            lambda: QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE)),
+            lambda: QDesktopServices.openUrl(QUrl(updater.release_page(latest))),
         )
-        if not self.isVisible() and self._tray is not None:
+        if updater.should_notify(self._db, latest) and self._tray is not None:
             self._tray.showMessage(tr("PwR Hub güncellemesi var"),
                                    tr("{latest} sürümü yayınlandı. Ayrıntılar için PwR Hub'ı aç.").format(
                                            latest=latest))
@@ -666,12 +662,12 @@ class MainWindow(QMainWindow):
             self._empty_text.setText(tr("Farklı bir ad yazmayı dene."))
         elif self._scan_thread is not None:
             self._empty_title.setText(tr("Oyunların aranıyor…"))
-            self._empty_text.setText(tr('Steam, Epic Games, GOG, Ubisoft Connect, EA app ve Battle.net '
+            self._empty_text.setText(tr('Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net ve Xbox '
                                         'kütüphanelerine bakılıyor.'))
         else:
             self._empty_title.setText(tr("Henüz oyun bulunamadı"))
             self._empty_text.setText(
-                tr("Steam, Epic, GOG, Ubisoft, EA app ve Battle.net oyunları kendiliğinden bulunur.\n"
+                tr("Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve Xbox oyunları kendiliğinden bulunur.\n"
                 "Başka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.")
             )
         self._empty_add.setVisible(not searching and self._scan_thread is None)

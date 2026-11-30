@@ -17,9 +17,9 @@ takılmanın olası sebebini sade bir dille anlatır.
 
 **Verilerin sende kalır.** Kütüphanen, oynama geçmişin ve performans
 kayıtların yalnızca bilgisayarında durur; kapak resimleri dahil her şey
-bilgisayarındaki dosyalardan okunur. Tek istisna isteğe bağlı güncelleme
-bildirimidir: açarsan günde en fazla bir kez GitHub'a yalnızca "en son sürüm
-hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
+bilgisayarındaki dosyalardan okunur. Tek istisna güncelleme denetimidir:
+PwR Hub açıkken 6 saatte bir GitHub'a yalnızca "en son sürüm hangisi" diye
+sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 
 ## Ekran görüntüleri
 
@@ -41,8 +41,8 @@ hangisi" diye sorulur, hiçbir kişisel veri gönderilmez.
 ### Oyun kütüphanesi
 
 - Oyunları kendiliğinden bulur: **Steam** (birden fazla diskteki kütüphaneler
-  dahil), **Epic Games**, **GOG Galaxy**, **Ubisoft Connect**, **EA app** ve
-  **Battle.net**.
+  dahil), **Epic Games**, **GOG Galaxy**, **Ubisoft Connect**, **EA app**,
+  **Battle.net** ve **Xbox / Microsoft Store** (Game Pass dahil).
 - Elle eklediğin klasörlerdeki oyunları ya da tek tek seçtiğin `.exe` dosyalarını ekler.
   Önce elle eklediğin bir oyun sonradan bir mağazada bulunursa oynama geçmişi korunarak birleştirilir.
 - Oyunları kapak resmi ve adıyla ızgara görünümünde gösterir; kart boyutu
@@ -138,8 +138,10 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 - Oynama geçmişini **CSV** olarak dışa aktarma (Excel'de doğrudan açılır).
 - Eski oturumların ayrıntılı performans ölçümlerini silerek yer açma; oynama
   süreleri ve zorlanma notları korunur.
-- **Güncelleme bildirimi** (isteğe bağlı): yeni sürüm çıkınca pencerenin üstünde
-  haber verir ve indirme sayfasını açar; hiçbir şeyi kendiliğinden indirmez.
+- **Güncelleme bildirimi:** GitHub'da yeni sürüm yayınlanınca pencerenin üstünde
+  (pencere kapalıysa bildirim alanında) haber verir ve o sürümün indirme
+  sayfasını açar; hiçbir şeyi kendiliğinden indirmez. PwR Hub açık kaldıkça
+  6 saatte bir denetlenir; *Ayarlar*'dan kapatılabilir.
 
 ## Kurulum
 
@@ -297,6 +299,10 @@ demek değildir. VRAM dolunca dokular diske taşar ve oyun takılır; ekran kart
   Kullanıcıları" grubunda olmayı gerektirir (*Ayarlar → FPS ölçümü → İzin ver*,
   sonra oturumu kapatıp aç). İzin yoksa FPS ölçülmez, diğer her şey çalışır.
   Oyun açık değilken PresentMon çalışmaz.
+- **Xbox / Microsoft Store:** Xbox PC ve Game Pass oyunları (klasöründe
+  `MicrosoftGame.config` olan paketler) bulunur ve Windows'un kendi uygulama
+  adresiyle açılır. Bu dosyayı taşımayan çok eski Store oyunları (Windows 8
+  dönemi) listelenmez.
 - **EA app ve Battle.net** oyunları, bu uygulamaların Windows'a yazdığı kurulum
   kayıtlarından bulunur. EA oyunları doğrudan oyun dosyasından açılır (gerekirse
   EA app'i kendisi açar); Battle.net'te tanınan oyunlar Battle.net'in "başlat"
@@ -362,7 +368,7 @@ pwrhub/
   vdf.py            Steam'in VDF/ACF dosya biçimi için ayrıştırıcı
   library.py        Bütün kaynakları tarayıp veritabanını günceller
   launcher.py       Oyun başlatma
-  scanners/         Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve klasör tarayıcıları
+  scanners/         Steam, Epic, GOG, Ubisoft, EA app, Battle.net, Xbox ve klasör tarayıcıları
   registry.py       Windows kayıt defterini okuma (testlerde sahtesi kullanılır)
   cmdline.py        Komut satırı ayrıştırma ve kurma
   procscan.py       Çalışan programları ve sistem kullanımını okur (psutil)
@@ -434,7 +440,8 @@ Sonraki fikirler:
 - [x] **1.1.0:** EA app ve Battle.net oyunlarını bulma
 - [x] **1.1.0:** FPS ve kare süresi ölçümü (PresentMon)
 - [ ] Oyun açıkken küçük bir ekran üstü FPS göstergesi (oyuna dokunmadan, ayrı pencere)
-- [ ] Xbox (Microsoft Store) oyunlarını bulma
+- [x] **1.1.0:** Xbox / Microsoft Store (Game Pass) oyunlarını bulma
+- [x] **1.1.0:** güncelleme bildirimi varsayılan açık, 6 saatte bir denetim
 
 Kapsam dışı: ekran kartı ayarlarını değiştirme (overclock, fan hızı, sürücü),
 oyunların grafik ayar dosyalarını değiştirme, oyun içi filtreler, ekran kaydı,
@@ -444,8 +451,8 @@ mod tarama ve güvenlik özellikleri.
 
 PwR Hub is an open-source game launcher and performance monitor for Windows.
 
-- **Library:** finds Steam, Epic Games, GOG Galaxy, Ubisoft Connect, EA app and
-  Battle.net games automatically; add any other game folder or `.exe` yourself.
+- **Library:** finds Steam, Epic Games, GOG Galaxy, Ubisoft Connect, EA app,
+  Battle.net and Xbox / Microsoft Store games automatically; add any other game folder or `.exe` yourself.
   Search, sort, favorites, filters, custom covers and per-game launch options.
 - **Play statistics:** sessions are recorded however you start the game; daily
   and weekly charts, total time per game.
@@ -456,8 +463,8 @@ PwR Hub is an open-source game launcher and performance monitor for Windows.
 - **Optimization:** live usage, your computer's specs, low-disk warning, closing
   background programs, and an optional Game Mode that undoes everything when the
   game closes.
-- **Your data stays on your computer.** The only network request is the optional
-  update check (at most once a day, asking GitHub for the latest version number).
+- **Your data stays on your computer.** The only network request is the update
+  check (every 6 hours, asking GitHub for the latest version number; can be turned off).
 
 Switch the interface language in **⋯ → Settings → Language**. Download the
 installer or the portable `PwRHub.exe` from

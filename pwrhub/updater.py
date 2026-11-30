@@ -1,9 +1,10 @@
-"""Yeni sürüm denetimi (isteğe bağlı).
+"""Yeni sürüm denetimi.
 
-Kullanıcı izin verirse günde en fazla bir kez GitHub'a "en son sürüm hangisi"
-diye sorulur. İstekle birlikte hiçbir kullanıcı verisi gönderilmez; yalnızca
-yanıttaki sürüm numarası okunur. Hiçbir şey kendiliğinden indirilmez:
-yeni sürüm varsa kullanıcıya indirme sayfası gösterilir.
+PwR Hub açıkken 6 saatte bir GitHub'a "en son sürüm hangisi" diye sorulur.
+İstekle birlikte hiçbir kullanıcı verisi gönderilmez; yalnızca yanıttaki sürüm
+numarası okunur. Hiçbir şey kendiliğinden indirilmez: yeni sürüm varsa
+pencerenin üstünde (pencere kapalıysa bildirimle) haber verilir ve o sürümün
+indirme sayfası açılır. Denetim Ayarlar'dan kapatılabilir.
 """
 
 from __future__ import annotations
@@ -20,9 +21,10 @@ RELEASES_API = "https://api.github.com/repos/BagwelPower/PwR-Hub/releases/latest
 RELEASES_PAGE = "https://github.com/BagwelPower/PwR-Hub/releases/latest"
 
 # Ayar anahtarları
-KEY_ENABLED = "update_check"         # "1" açık, "0" kapalı, "" henüz sorulmadı
+KEY_ENABLED = "update_check"         # "0" kullanıcı kapattı; başka her değer açık
 KEY_LAST = "update_last_check"       # son denetim zamanı (ISO)
-CHECK_EVERY = timedelta(hours=20)
+KEY_NOTIFIED = "update_notified"     # bildirimi gösterilmiş son sürüm
+CHECK_EVERY = timedelta(hours=6)
 
 
 def parse_version(text: str) -> tuple[int, ...]:
@@ -52,14 +54,31 @@ def fetch_latest(timeout: float = 6.0) -> str | None:
     return tag if isinstance(tag, str) and tag else None
 
 
-def consent(db: Database) -> str:
-    """'1' (izin verildi), '0' (reddedildi) ya da '' (henüz sorulmadı)."""
-    return db.get_setting(KEY_ENABLED)
+def release_page(tag: str) -> str:
+    """Belirli bir sürümün indirme sayfası."""
+    return f"https://github.com/BagwelPower/PwR-Hub/releases/tag/{tag}" if tag else RELEASES_PAGE
+
+
+def enabled(db: Database) -> bool:
+    """Denetim açık mı? Varsayılan açıktır; yalnızca kullanıcı kapattıysa kapalı."""
+    return db.get_setting(KEY_ENABLED) != "0"
+
+
+def set_enabled(db: Database, value: bool) -> None:
+    db.set_setting(KEY_ENABLED, "1" if value else "0")
+
+
+def should_notify(db: Database, tag: str) -> bool:
+    """Bu sürüm için sistem bildirimi daha önce gösterilmediyse True (ve not eder)."""
+    if db.get_setting(KEY_NOTIFIED) == tag:
+        return False
+    db.set_setting(KEY_NOTIFIED, tag)
+    return True
 
 
 def is_due(db: Database, now: datetime | None = None) -> bool:
     """Denetim açık ve son denetimin üzerinden yeterince zaman geçti mi?"""
-    if consent(db) != "1":
+    if not enabled(db):
         return False
     last = db.get_setting(KEY_LAST)
     if not last:

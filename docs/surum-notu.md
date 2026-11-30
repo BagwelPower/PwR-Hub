@@ -12,7 +12,8 @@ Eski sürümün üzerine kurabilirsin: kütüphanen, oynama geçmişin ve ayarla
 ## 1.1.0'daki yenilikler
 
 - **FPS ve kare süresi ölçümü:** oyun açıkken ortalama FPS, %1 düşük FPS ve gözle görülen takılmalar kaydedilir. Raporda FPS grafiği ve en sert düşüşün sebebi yer alır ("o sırada bellek zorlanıyordu" ya da "bilgisayarın rahattı, düşüş oyunun kendisinden"). Ölçüm Intel'in açık kaynaklı PresentMon aracıyla yapılır; oyuna hiçbir şey eklenmez. İlk seferde **Ayarlar → FPS ölçümü → İzin ver** deyip Windows oturumunu kapatıp açman yeterli.
-- **EA app** ve **Battle.net** oyunları kendiliğinden bulunur.
+- **EA app**, **Battle.net** ve **Xbox / Microsoft Store** (Game Pass dahil) oyunları kendiliğinden bulunur.
+- Yeni sürüm çıkınca PwR Hub artık kendiliğinden haber verir (*Ayarlar*'dan kapatılabilir).
 - **English interface:** *Settings → General → Language*. PwR Hub uses the Windows display language by default.
 
 Tüm ayrıntılar: [CHANGELOG.md](https://github.com/BagwelPower/PwR-Hub/blob/main/CHANGELOG.md)

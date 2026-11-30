@@ -68,7 +68,11 @@ class CoverCache:
         clip.addRoundedRect(QRectF(0, 0, w, h), radius, radius)
         painter.setClipPath(clip)
 
-        if not source.isNull():
+        if not source.isNull() and source.width() >= source.height() * 0.85:
+            # Kare logo (ör. Microsoft Store): dikey karta kırpılırsa yazısı kesilir;
+            # renkli zeminin ortasına simge olarak konur.
+            self._draw_placeholder(painter, game, w, h, dpr * scale, logo=source)
+        elif not source.isNull():
             # Kartı tamamen dolduracak şekilde ölçekle, taşan kısmı ortadan kırp.
             scaled = source.scaled(
                 w, h,
@@ -82,7 +86,8 @@ class CoverCache:
         result.setDevicePixelRatio(dpr)
         return result
 
-    def _draw_placeholder(self, painter: QPainter, game: Game, w: int, h: int, dpr: float) -> None:
+    def _draw_placeholder(self, painter: QPainter, game: Game, w: int, h: int, dpr: float,
+                          logo: QPixmap | None = None) -> None:
         """Kapak yoksa: ada göre sabit renkli zemin + exe simgesi + oyun adı.
 
         `dpr` burada ekran ölçeği ile kart boyutunun çarpımıdır; yazı ve simge
@@ -94,7 +99,12 @@ class CoverCache:
         painter.fillRect(0, 0, w, h, gradient)
 
         icon_size = int(72 * dpr)
-        icon = self._exe_icon(game, icon_size)
+        if logo is not None:
+            icon_size = int(96 * dpr)
+            icon = logo.scaled(icon_size, icon_size, Qt.AspectRatioMode.KeepAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation)
+        else:
+            icon = self._exe_icon(game, icon_size)
         text_top = int(h * 0.30)
         if icon is not None:
             painter.drawPixmap((w - icon.width()) // 2, int(h * 0.22), icon)

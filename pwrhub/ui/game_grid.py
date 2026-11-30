@@ -40,6 +40,7 @@ FILTER_OPTIONS = [
     ("ubisoft", "Ubisoft"),
     ("ea", "EA app"),
     ("battlenet", "Battle.net"),
+    ("xbox", "Xbox"),
     ("manual", N_("Elle eklenen")),
 ]
 

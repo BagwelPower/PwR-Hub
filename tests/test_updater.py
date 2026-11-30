@@ -57,10 +57,22 @@ def test_fetch_latest_survives_network_errors(monkeypatch):
 def test_check_schedule(tmp_path):
     db = Database(tmp_path / "u.db")
     now = datetime(2026, 11, 20, 12, 0)
-    assert updater.consent(db) == "" and not updater.is_due(db, now)   # izin sorulmadan denetlenmez
-    db.set_setting(updater.KEY_ENABLED, "1")
-    assert updater.is_due(db, now)
+    assert updater.enabled(db) and updater.is_due(db, now)          # varsayılan açık
     updater.mark_checked(db, now)
     assert not updater.is_due(db, now + timedelta(hours=5))
-    assert updater.is_due(db, now + timedelta(hours=21))
+    assert updater.is_due(db, now + timedelta(hours=6))
+    updater.set_enabled(db, False)
+    assert not updater.is_due(db, now + timedelta(days=3))           # kullanıcı kapattı
+    db.set_setting(updater.KEY_ENABLED, "1")
+    assert updater.enabled(db)
+    db.close()
+
+
+def test_tray_notification_once_per_version(tmp_path):
+    db = Database(tmp_path / "n.db")
+    assert updater.should_notify(db, "v1.2.0")
+    assert not updater.should_notify(db, "v1.2.0")                    # aynı sürüm için bir kez
+    assert updater.should_notify(db, "v1.3.0")
+    assert updater.release_page("v1.3.0").endswith("/releases/tag/v1.3.0")
+    assert updater.release_page("") == updater.RELEASES_PAGE
     db.close()

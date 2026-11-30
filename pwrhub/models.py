@@ -15,6 +15,7 @@ SOURCE_GOG = "gog"
 SOURCE_UBISOFT = "ubisoft"
 SOURCE_EA = "ea"
 SOURCE_BATTLENET = "battlenet"
+SOURCE_XBOX = "xbox"
 
 # Arayüzde gösterilecek kaynak adları
 SOURCE_LABELS = {
@@ -24,6 +25,7 @@ SOURCE_LABELS = {
     SOURCE_UBISOFT: "Ubisoft Connect",
     SOURCE_EA: "EA app",
     SOURCE_BATTLENET: "Battle.net",
+    SOURCE_XBOX: N_("Xbox / Microsoft Store"),
     SOURCE_MANUAL: N_("Elle eklendi"),
 }
 

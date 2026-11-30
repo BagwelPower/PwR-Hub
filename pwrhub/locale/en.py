@@ -42,6 +42,7 @@ CATALOG = {
     "Oyun başlatılamadı:\n{exc}": "The game could not be started:\n{exc}",
     "{source_label} başlatıcısı açılamadı:\n{exc}": "The {source_label} launcher could not be opened:\n{exc}",
     "Elle eklendi": "Added manually",
+    "Xbox / Microsoft Store": "Xbox / Microsoft Store",
     # ---------------------------------------------------------------- mola
     "Kapalı": "Off",
     "Her 1 saatte": "Every hour",
@@ -271,10 +272,6 @@ CATALOG = {
     "Kaldırılan oyunlar…": "Removed games…",
     "Kart boyutu": "Card size",
     "PwR Hub'dan çık": "Quit PwR Hub",
-    "PwR Hub yeni sürüm çıkınca sana haber versin mi? Günde en fazla bir kez GitHub'a yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.":
-        "Should PwR Hub tell you when a new version is out? At most once a day it only asks GitHub \"which is the latest version\"; no personal data is sent.",
-    "Evet, haber ver": "Yes, let me know",
-    "Hayır": "No",
     "Yeni sürüm çıktı: <b>PwR Hub {latest}</b>": "A new version is out: <b>PwR Hub {latest}</b>",
     "İndirme sayfasını aç": "Open download page",
     "Sonra": "Later",
@@ -294,11 +291,11 @@ CATALOG = {
     "Aramanla eşleşen oyun yok": "No games match your search",
     "Farklı bir ad yazmayı dene.": "Try typing a different name.",
     "Oyunların aranıyor…": "Looking for your games…",
-    "Steam, Epic Games, GOG, Ubisoft Connect, EA app ve Battle.net kütüphanelerine bakılıyor.":
-        "Checking the Steam, Epic Games, GOG, Ubisoft Connect, EA app and Battle.net libraries.",
+    "Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net ve Xbox kütüphanelerine bakılıyor.":
+        "Checking the Steam, Epic Games, GOG, Ubisoft Connect, EA app, Battle.net and Xbox libraries.",
     "Henüz oyun bulunamadı": "No games found yet",
-    "Steam, Epic, GOG, Ubisoft, EA app ve Battle.net oyunları kendiliğinden bulunur.\nBaşka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.":
-        "Steam, Epic, GOG, Ubisoft, EA app and Battle.net games are found automatically.\nFor games elsewhere, you can add their game folder.",
+    "Steam, Epic, GOG, Ubisoft, EA app, Battle.net ve Xbox oyunları kendiliğinden bulunur.\nBaşka bir yerdeki oyunların için oyun klasörünü ekleyebilirsin.":
+        "Steam, Epic, GOG, Ubisoft, EA app, Battle.net and Xbox games are found automatically.\nFor games elsewhere, you can add their game folder.",
     "{count} oyun": "Games: {count}",
     "{name} başlatılıyor…": "Starting {name}…",
     "Oyna": "Play",
@@ -372,8 +369,8 @@ CATALOG = {
         "If off, closing the window quits PwR Hub completely and game sessions are not recorded.",
     "Oyun bitince performans raporunu göster": "Show the performance report when a game ends",
     "Yeni sürüm çıkınca haber ver": "Tell me when a new version is out",
-    "Açıksa günde en fazla bir kez GitHub'a yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.":
-        "If on, at most once a day GitHub is only asked \"which is the latest version\"; no personal data is sent.",
+    "Açıksa 6 saatte bir GitHub'a yalnızca \"en son sürüm hangisi\" diye sorulur; hiçbir kişisel veri gönderilmez.":
+        "If on, GitHub is asked \"which is the latest version\" every 6 hours; no personal data is sent.",
     "Mola hatırlatıcısı": "Break reminder",
     "Uzun oturumlarda seçtiğin aralıkla bildirim gösterir.": "Shows a notification at the chosen interval during long sessions.",
     "FPS ölçümü": "FPS measurement",
