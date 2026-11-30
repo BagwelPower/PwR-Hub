@@ -21,6 +21,14 @@ bilgisayarındaki dosyalardan okunur. Tek istisna güncelleme denetimidir:
 PwR Hub açıkken 6 saatte bir GitHub'a yalnızca "en son sürüm hangisi" diye
 sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 
+## Tanıtım videosu
+
+<p align="center">
+  <a href="docs/tanitim/PwRHub-tanitim.mp4"><img src="docs/tanitim/onizleme.gif" width="300" alt="PwR Hub tanıtım videosundan kısa bir önizleme"></a>
+  <br>
+  <a href="docs/tanitim/PwRHub-tanitim.mp4"><b>▶ 60 saniyelik tanıtım videosunu izle</b></a> (müzikli, dikey)
+</p>
+
 ## Ekran görüntüleri
 
 | Kütüphane | İstatistikler |
