@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 1.2.2
+
+- **Tek tıkla güncelleme düzeltildi.** Önceki sürümlerde *Güncelle*'ye basınca PwR Hub kapanıyor ama yeni sürüm kurulmuyordu: kurulumu başlatan gizli PowerShell penceresi virüs programlarınca engellenebiliyordu. Artık PowerShell kullanılmıyor: yeni kurulum (ya da taşınabilir sürümde yeni dosya) doğrudan başlatılır, PwR Hub'ın kapanmasını bekler, kurulur ve PwR Hub yeniden açılır. Derleme sunucusunda bu yolun tamamı, kullanıcının bastığı düğmeyle aynı şekilde denenir.
+- **1.1.0 – 1.2.1 kullanıyorsan** bu sürümü bir kez elle kurman gerekir (eski sürümdeki güncelleyici çalışmayabilir). Sonraki güncellemeler *Güncelle* ile gelir.
+
 ## 1.2.1
 
 - Steam oynama sürelerinin okunması sağlamlaştırıldı: Steam'in ayar dosyasında beklenmeyen bir yer olsa da süreler bulunur, aynı bölüm iki kez yazılmışsa birleştirilir, bilgisayarda birden fazla Steam hesabı varsa her oyun için en büyük süre alınır. Kaç oyunun süresinin okunduğu günlük dosyasına yazılır.

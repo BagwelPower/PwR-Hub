@@ -143,26 +143,24 @@ def download_dir() -> Path:
     return Path(tempfile.gettempdir()) / "PwRHub-guncelleme"
 
 
-def _ps_quote(text: str) -> str:
-    return "'" + text.replace("'", "''") + "'"
+# Yeni süreç PwR Hub'dan bağımsız başlasın (PwR Hub kapanınca o da kapanmasın).
+_DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
 
-def _run_after_exit(command: str) -> None:
-    """PwR Hub kapanınca çalışacak komutu gizli bir PowerShell ile başlatır."""
-    script = f"Wait-Process -Id {os.getpid()} -Timeout 60 -ErrorAction SilentlyContinue; {command}"
-    subprocess.Popen(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-         "-Command", script],
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0),
-        close_fds=True,
-    )
+def _start(args: list[str]) -> None:
+    """Programı doğrudan başlatır. (Gizli PowerShell kullanılmaz: virüs
+    programları "indirilen dosyayı çalıştıran gizli PowerShell"i engelleyebiliyor.)"""
+    try:
+        subprocess.Popen(args, creationflags=_DETACHED, close_fds=True)
+    except OSError as exc:
+        raise UpdateError(tr("Güncelleme başlatılamadı: {exc}").format(exc=exc)) from exc
 
 
 def install_after_exit(installer: Path) -> None:
-    """Kurulum dosyasını PwR Hub kapandıktan sonra sessizce çalıştırır; kurulum
-    bitince PwR Hub kendiliğinden açılır (installer/pwrhub.iss: /PWRHUBUPDATE=1)."""
-    args = ",".join(_ps_quote(a) for a in ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/PWRHUBUPDATE=1"))
-    _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(installer))} -ArgumentList {args}")
+    """Kurulum dosyasını sessiz güncelleme kipinde hemen başlatır. Kurulum,
+    PwR Hub kapanana kadar bekler (installer/pwrhub.iss), kurar ve PwR Hub'ı
+    yeniden açar. Çağıran taraf ardından PwR Hub'ı kapatmalıdır."""
+    _start([str(installer), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/PWRHUBUPDATE=1"])
 
 
 def _rename_with_retry(source: Path, target: Path, attempts: int, delay: float) -> None:
@@ -194,17 +192,42 @@ def replace_portable(new_exe: Path, current: Path, attempts: int = 10, delay: fl
 
 
 def restart_after_exit(exe: Path) -> None:
-    _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(exe))}")
+    """Yeni dosyayı başlatır; o da bu süreç kapanana kadar bekleyip açılır."""
+    _start([str(exe), "--after-update", str(os.getpid())])
 
 
 def swap_after_exit(new_exe: Path, current: Path) -> None:
-    """Dosya şu an değiştirilemiyorsa (kilitli): PwR Hub kapanınca yenisini yerine
-    koyar (birkaç kez dener) ve açar. Taşıma hiç olmazsa eski sürüm açılır."""
-    _run_after_exit(
-        "for ($i = 0; $i -lt 20; $i++) { try { "
-        f"Move-Item -LiteralPath {_ps_quote(str(new_exe))} -Destination {_ps_quote(str(current))} "
-        "-Force -ErrorAction Stop; break } catch { Start-Sleep -Seconds 1 } }; "
-        f"Start-Process -FilePath {_ps_quote(str(current))}")
+    """Dosya şu an değiştirilemiyorsa (kilitli): indirilen yeni dosya başlatılır;
+    PwR Hub kapanınca kendini eskisinin yerine kopyalar ve oradan açılır
+    (app.py: --finish-update)."""
+    _start([str(new_exe), "--finish-update", str(current), "--after-update", str(os.getpid())])
+
+
+def wait_for_exit(pid: int, timeout: float = 30.0) -> None:
+    """Güncellemeden sonra: eski PwR Hub süreci kapanana kadar bekler."""
+    import psutil
+
+    try:
+        psutil.Process(pid).wait(timeout=timeout)
+    except (psutil.NoSuchProcess, psutil.TimeoutExpired, psutil.AccessDenied):
+        pass
+
+
+def finish_portable(target: Path, attempts: int = 30, delay: float = 1.0) -> bool:
+    """Geçici klasörden çalışan yeni dosya kendini eskisinin yerine kopyalar.
+    Başarırsa oradan açar ve True döner."""
+    source = Path(sys.executable)
+    for attempt in range(attempts):
+        try:
+            shutil.copy2(source, target)
+            break
+        except OSError:
+            if attempt == attempts - 1:
+                log.exception("Yeni sürüm yerine konamadı: %s", target)
+                return False
+            time.sleep(delay)
+    _start([str(target)])
+    return True
 
 
 def cleanup_old(executable: str | None = None) -> None:

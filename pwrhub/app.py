@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 from PySide6.QtCore import QLockFile, QTimer
@@ -43,8 +44,34 @@ def _setup_logging() -> None:
     crash.install()
 
 
+def _argument(name: str) -> str | None:
+    """Komut satırında `name`den sonra gelen değer (yoksa None)."""
+    if name in sys.argv:
+        index = sys.argv.index(name)
+        if index + 1 < len(sys.argv):
+            return sys.argv[index + 1]
+    return None
+
+
+def _after_update() -> bool:
+    """Güncellemeden sonra çağrıldıysak eski sürüm kapanana kadar bekler.
+    Taşınabilir sürümün yeni dosyası kendini yerine koyduysa True döner
+    (bu süreç hemen çıkar; asıl PwR Hub yerine konan dosyadan açılır)."""
+    pid = _argument("--after-update")
+    if pid and pid.isdigit():
+        selfupdate.wait_for_exit(int(pid))
+    target = _argument("--finish-update")
+    if target:
+        if selfupdate.finish_portable(Path(target)):
+            return True
+        logging.getLogger("pwrhub").error("Güncelleme tamamlanamadı; bu kopya açılıyor")
+    return False
+
+
 def main() -> int:
     _setup_logging()
+    if _after_update():
+        return 0
     i18n.set_language(i18n.startup_language(config.data_dir(), existing_user=config.db_path().exists()))
 
     app = QApplication(sys.argv)
@@ -92,7 +119,15 @@ def main() -> int:
     # Windows açılışında "--minimized" ile başlar: pencere açılmaz, tepside bekler.
     if not ("--minimized" in sys.argv and window.has_tray):
         window.show()
-    if "--selftest" in sys.argv:
+    update_file = _argument("--selftest-update")
+    if update_file:
+        # Derleme sunucusu için: tek tıkla güncellemenin son adımını (indirilen
+        # dosyayı uygulayıp kapanma) gerçek uygulamada dener.
+        def _apply_test_update() -> None:
+            selfupdate.apply(Path(update_file), selfupdate.install_kind())
+            window.quit()
+        QTimer.singleShot(3000, _apply_test_update)
+    elif "--selftest" in sys.argv:
         # Paketin (ör. .exe) açılıp düzgün kapanabildiğini sınamak için:
         # birkaç saniye çalışıp kendiliğinden çıkar.
         QTimer.singleShot(4000, window.quit)

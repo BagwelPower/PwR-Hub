@@ -42,7 +42,7 @@ def test_switching_language():
 INTERNAL = {
     "yedek", "pwrhub-bozuk-", "GPU sayaçları bulunamadı", "Ekran kartı listesi alınamadı",
     "Ekran kartı sıcaklık bildirmiyor", "Oyun", "Ubisoft oyunu ", "/var/lib", "sistem-bilgisi",
-    "PwRHub-oynama-gecmisi-", "surum-denetimi", "guncelleme-indirme", "Dosya eksik bitiyor", "Beklenmeyen '}'",
+    "PwRHub-oynama-gecmisi-", "Güncelleme tamamlanamadı; bu kopya açılıyor", "surum-denetimi", "guncelleme-indirme", "Dosya eksik bitiyor", "Beklenmeyen '}'",
 }
 
 

@@ -302,6 +302,7 @@ CATALOG = {
         "PwR Hub's folder is not writable; you can download the new version manually from the download page.\n{exc}",
     "Yeni dosya yerine konamadı: {exc}": "The new file could not be put in place: {exc}",
     "Bu kopya kendini güncelleyemiyor.": "This copy cannot update itself.",
+    "Güncelleme başlatılamadı: {exc}": "The update could not be started: {exc}",
     "{latest} sürümü yayınlandı. Ayrıntılar için PwR Hub'ı aç.": "Version {latest} is out. Open PwR Hub for details.",
     "Son oynananlar": "Recently played",
     "PwR Hub'ı göster": "Show PwR Hub",

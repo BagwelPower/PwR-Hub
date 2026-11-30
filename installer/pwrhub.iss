@@ -39,8 +39,12 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-; Uygulama açıkken kurulum/kaldırma yapılmasın (uygulama bu adla bir mutex tutar).
-AppMutex=PwRHubRunningMutex
+; Uygulama açıkken kurulum/kaldırma yapılmasın: uygulama "PwRHubRunningMutex"
+; adlı bir mutex tutar; denetim [Code] bölümünde (güncellemede kapanması beklenir).
+
+[CustomMessages]
+turkish.AppRunning=PwR Hub şu an açık. Devam etmek için PwR Hub'ı kapat (bildirim alanındaki simgeye sağ tıkla → Çıkış) ve Yeniden Dene'ye bas.
+english.AppRunning=PwR Hub is running. Close it (right-click its icon in the notification area → Quit) and press Retry.
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
@@ -63,9 +67,47 @@ Filename: "{app}\PwRHub.exe"; Description: "{cm:LaunchProgram,PwR Hub}"; Flags: 
 Filename: "{app}\PwRHub.exe"; Flags: nowait; Check: IsPwRHubUpdate
 
 [Code]
+const
+  PwRHubMutex = 'PwRHubRunningMutex';
+
 function IsPwRHubUpdate: Boolean;
 begin
   Result := ExpandConstant('{param:PWRHUBUPDATE|0}') = '1';
+end;
+
+// PwR Hub açıkken kurulum yapılmasın. PwR Hub kendini güncellerken kurulumu
+// başlatıp hemen kapanır; bu durumda kapanması beklenir (en fazla 30 sn).
+function WaitUntilClosed(AllowRetry: Boolean): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if IsPwRHubUpdate then
+    for I := 1 to 120 do
+    begin
+      if not CheckForMutexes(PwRHubMutex) then
+        Exit;
+      Sleep(250);
+    end;
+  while CheckForMutexes(PwRHubMutex) do
+  begin
+    if not AllowRetry or
+       (SuppressibleMsgBox(CustomMessage('AppRunning'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY) then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := WaitUntilClosed(True);
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := WaitUntilClosed(True);
 end;
 
 // Kaldırılırken "Windows açılınca başlat" kaydını da temizle; ama yalnızca bu

@@ -106,16 +106,51 @@ def test_replace_portable_restores_old_file_on_failure(tmp_path):
     assert current.read_bytes() == b"eski"
 
 
-def test_installer_runs_silently_after_exit(monkeypatch, tmp_path):
+def test_installer_is_started_directly_without_powershell(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(args))
-    selfupdate.apply(tmp_path / "PwRHub-Kurulum-9.0.0.exe", selfupdate.INSTALLED)
-    script = calls[0][-1]
-    assert calls[0][0] == "powershell.exe" and f"Wait-Process -Id {selfupdate.os.getpid()}" in script
-    assert "'/SILENT'" in script and "'/PWRHUBUPDATE=1'" in script and "PwRHub-Kurulum-9.0.0.exe" in script
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
+    installer = tmp_path / "PwRHub-Kurulum-9.0.0.exe"
+    selfupdate.apply(installer, selfupdate.INSTALLED)
+    args, options = calls[0]
+    assert args == [str(installer), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/PWRHUBUPDATE=1"]
+    assert "powershell" not in " ".join(args).lower() and options["close_fds"]
     with pytest.raises(selfupdate.UpdateError):
         selfupdate.apply(tmp_path / "x", "")
-    assert selfupdate._ps_quote("C:\\Can'ın\\a.exe") == "'C:\\Can''ın\\a.exe'"
+
+    def broken(args, **kw):
+        raise OSError("engellendi")
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", broken)
+    with pytest.raises(selfupdate.UpdateError, match="engellendi"):
+        selfupdate.apply(installer, selfupdate.INSTALLED)
+
+
+def test_portable_restart_waits_for_old_process(monkeypatch, tmp_path):
+    current = tmp_path / "PwRHub.exe"
+    current.write_bytes(b"eski")
+    new = tmp_path / "indir" / "PwRHub.exe"
+    new.parent.mkdir()
+    new.write_bytes(b"yeni")
+    calls = []
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(selfupdate.sys, "executable", str(current))
+    selfupdate.apply(new, selfupdate.PORTABLE)
+    assert current.read_bytes() == b"yeni"
+    assert calls == [[str(current), "--after-update", str(selfupdate.os.getpid())]]
+
+
+def test_finish_portable_copies_itself_into_place(monkeypatch, tmp_path):
+    new = tmp_path / "indir" / "PwRHub.exe"
+    new.parent.mkdir()
+    new.write_bytes(b"yeni")
+    target = tmp_path / "PwRHub.exe"
+    target.write_bytes(b"eski")
+    calls = []
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(selfupdate.sys, "executable", str(new))
+    assert selfupdate.finish_portable(target, attempts=1)
+    assert target.read_bytes() == b"yeni" and calls == [[str(target)]]
+    assert not selfupdate.finish_portable(tmp_path / "olmayan" / "PwRHub.exe", attempts=2, delay=0)
+    selfupdate.wait_for_exit(999999, timeout=0.1)        # olmayan süreç: beklemeden döner
 
 
 def test_rename_is_retried_and_falls_back_to_swap_after_exit(tmp_path, monkeypatch):
@@ -146,6 +181,6 @@ def test_rename_is_retried_and_falls_back_to_swap_after_exit(tmp_path, monkeypat
     monkeypatch.setattr(selfupdate.sys, "executable", str(current))
     monkeypatch.setattr(selfupdate.time, "sleep", lambda s: None)
     selfupdate.apply(new, selfupdate.PORTABLE)
-    script = calls[0][-1]
-    assert "Move-Item" in script and str(new) in script and script.endswith(f"Start-Process -FilePath '{current}'")
+    # Yeni dosya geçici klasörden açılır; PwR Hub kapanınca kendini yerine koyar.
+    assert calls == [[str(new), "--finish-update", str(current), "--after-update", str(selfupdate.os.getpid())]]
     assert current.read_bytes() == b"eski"                               # şimdilik dokunulmadı
