@@ -280,3 +280,17 @@ def test_failed_fresh_database_leaves_no_side_files(tmp_path, monkeypatch):
         backup.open_database(path)
     assert path.read_bytes() == b"bozuk"
     assert not Path(str(path) + "-wal").exists() and not Path(str(path) + "-shm").exists()
+
+
+def test_first_error_right_after_boot_is_shown(monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from pwrhub import crash
+
+    QApplication.instance() or QApplication([])
+    opened = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: opened.append(1) or 0)
+    monkeypatch.setitem(crash._state, "last", float("-inf"))
+    monkeypatch.setattr(crash.time, "monotonic", lambda: 5.0)   # bilgisayar 5 sn önce açılmış
+    crash._notify("A: 1")
+    assert opened == [1]

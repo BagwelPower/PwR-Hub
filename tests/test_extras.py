@@ -165,3 +165,14 @@ def test_cpu_temperature_is_stored(tmp_path):
     db.add_sample(1, Sample(datetime(2026, 11, 20), 10, 20, 5, cpu_temp=66.5))
     assert db.list_samples(1)[0].cpu_temp == 66.5
     db.close()
+
+
+def test_fake_temperature_comes_back_when_it_changes():
+    from pwrhub import thermal
+
+    values = [3010.0] * (thermal.STUCK_READS + 5) + [3300.0]
+    feed = iter(values)
+    reader = thermal.CpuTempReader(source=lambda: ([("z", next(feed))], []))
+    results = [reader.read() for _ in values]
+    assert results[thermal.STUCK_READS + 2] is None and not any(results[thermal.STUCK_READS + 1:-1])
+    assert results[-1] == thermal.zone_celsius([("z", 3300.0)], []) and reader.available

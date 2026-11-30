@@ -200,3 +200,18 @@ def test_cancelled_uac_prompt_is_silent(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.os, "startfile", denied, raising=False)
     with pytest.raises(launcher.LaunchError, match="yönetici olarak"):
         launcher.launch(game)
+
+
+def test_store_fallback_ignores_manual_only_options(tmp_path, monkeypatch):
+    exe = make_exe(tmp_path / "Epic" / "oyun.exe")
+    game = Game(source="epic", source_id="x", name="O", launch_uri="com.epicgames.launcher://x",
+                exe_path=str(exe), launch_args="-epic", custom_args="-windowed", run_as_admin=True)
+
+    def no_launcher(_uri):
+        raise OSError("başlatıcı yok")
+
+    calls = []
+    monkeypatch.setattr(launcher, "_open_uri", no_launcher)
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda args, cwd: calls.append(args) or "proc")
+    assert launcher.launch(game) == "proc"
+    assert calls == [build_args(str(exe), "-epic")]          # -windowed ve yönetici kullanılmadı

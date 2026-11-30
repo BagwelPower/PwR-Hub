@@ -71,12 +71,6 @@ CREATE TABLE IF NOT EXISTS samples (
 );
 CREATE INDEX IF NOT EXISTS idx_samples_session ON samples (session_id, ts);
 
--- Bir mağaza oyununa taşınmış elle eklenmiş girişler (kaynak kimlikleri).
--- Elle eklenen yol taranınca bu girişler yeniden oluşturulmaz.
-CREATE TABLE IF NOT EXISTS adopted_manual (
-    source_id TEXT PRIMARY KEY
-);
-
 -- Kullanıcı ayarları (anahtar -> değer).
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
@@ -154,27 +148,26 @@ def _similar_name(exe: str, game_name: str) -> bool:
     return stem in name or name in stem or SequenceMatcher(None, stem, name).ratio() >= 0.6
 
 
-def _same_game(manual_dir: str, manual_exe: str, manual_is_exe: bool,
-               store_dir: str, store_exe: str, store_name: str) -> int:
-    """Elle eklenmiş bir oyun mağazadaki bir oyunla aynı mı? (yollar _norm'lanmış)
+def _matches(manual_dir: str, manual_exe: str, manual_is_exe: bool,
+             store_dir: str, store_exe: str, store_name: str) -> bool:
+    """Elle eklenmiş bir giriş, mağazadaki bir oyunla aynı oyun mu? (yollar _norm'lanmış)
 
-    2 = kesin aynı: klasör olarak eklenmiş ve klasörü mağaza oyununun klasörü;
-        ya da tek .exe olarak eklenmiş ve tam olarak mağazanın çalıştırdığı
-        dosya (mağaza exe bildirmiyorsa: exe oyunun ana klasöründe).
-    1 = muhtemelen aynı: tek .exe, oyunun ana klasöründe ve adı oyunun adına
-        benziyor (ör. Epic'te kökteki başlatıcı "Oyun.exe").
-    0 = farklı: alt klasörlerdeki ya da adı benzemeyen araçlar (mod
-        başlatıcısı, editör, sunucu) ayrı kalır.
+    Aynı sayılır:
+      - klasör olarak eklenmiş ve klasörü mağaza oyununun klasörünün kendisi;
+      - tek .exe olarak eklenmiş ve tam olarak mağazanın çalıştırdığı dosya;
+      - tek .exe olarak eklenmiş, oyunun ana klasöründe duruyor ve adı oyunun
+        adına benziyor (ör. Epic'te kökteki "Oyun.exe", Steam'de "Hades.exe").
+    Alt klasörlerdeki ya da adı benzemeyen programlar (mod başlatıcısı, editör,
+    sunucu) ayrı kalır; mağaza kaydı geniş bir klasörü gösterse bile (ör.
+    D:\\Games) altındaki başka oyunlarla eşleşmez.
     """
-    if not store_dir or manual_dir != store_dir:
-        if manual_is_exe and store_exe and manual_exe == store_exe:
-            return 2
-        return 0
+    if not store_dir:
+        return False
     if not manual_is_exe:
-        return 2
-    if not store_exe or manual_exe == store_exe:
-        return 2
-    return 1 if _similar_name(manual_exe, store_name) else 0
+        return manual_dir == store_dir
+    if store_exe and manual_exe == store_exe:
+        return True
+    return manual_dir == store_dir and _similar_name(manual_exe, store_name)
 
 
 
@@ -281,7 +274,7 @@ class Database:
         now = _now()
         with self.conn:
             if source != SOURCE_MANUAL:
-                self._adopt_manual_rows(source, games)
+                self._merge_manual_rows(source, games)
             self.conn.execute("UPDATE games SET installed = 0 WHERE source = ?", (source,))
             for g in games:
                 self.conn.execute(
@@ -313,16 +306,17 @@ class Database:
                 "AND install_dir != ''", (SOURCE_MANUAL,))
         ]
 
-    def _adopt_manual_rows(self, source: str, games: list[Game]) -> None:
-        """Bir mağaza oyunu daha önce elle eklenmiş oyunla aynıysa (bkz.
-        `_same_game`) o satırı mağazaya taşır.
+    def _merge_manual_rows(self, source: str, games: list[Game]) -> None:
+        """Elle eklenmiş girişleri, aynı oyun olan mağaza oyunlarıyla birleştirir
+        (bkz. `_matches`). Her taramada çalışır.
 
-        Böylece kullanıcı önce oyunu elle ekleyip sonra mağaza desteği
-        geldiğinde (ör. GOG) oynama geçmişi, adı, kapağı ve ayarları korunur;
-        aynı oyun iki kez görünmez. Aynı oyun için birden çok elle eklenmiş
-        satır varsa en çok oynanan taşınır, diğerlerinin oynama geçmişi ona
-        eklenir. Oyunun klasöründen elle eklenmiş başka araçlara (mod
-        başlatıcısı, editör vb.) dokunulmaz.
+        - Mağaza oyunu ilk kez bulunuyorsa elle eklenmiş satır ona dönüştürülür;
+          oynama geçmişi, ad, kapak ve ayarlar korunur. Birden çok aday varsa
+          önce mağazanın exe'sinin kendisi, sonra klasör olarak eklenen, sonra en
+          çok oynanan seçilir.
+        - Mağaza oyunu zaten varsa (ya da başka aday kaldıysa) elle eklenmiş
+          girişin oynama geçmişi mağaza oyununa taşınır. Bu girişler, aynı kural
+          yüzünden kütüphanede de gösterilmez (bkz. sync_manual); veri kaybolmaz.
         """
         rows = self.conn.execute(
             """
@@ -335,37 +329,31 @@ class Database:
         if not rows:
             return
         existing = {
-            row["source_id"]
-            for row in self.conn.execute("SELECT source_id FROM games WHERE source = ?", (source,))
+            row["source_id"]: row["id"]
+            for row in self.conn.execute("SELECT id, source_id FROM games WHERE source = ?", (source,))
         }
-        taken: set[int] = set()
+        used: set[int] = set()
         for g in games:
             store_dir, store_exe = _norm(g.install_dir), _norm(g.exe_path)
-            if not store_dir or g.source_id in existing:
-                continue
-            scored = [
-                (_same_game(_norm(r["install_dir"]), _norm(r["exe_path"]),
-                            r["source_id"] == _norm(r["exe_path"]), store_dir, store_exe, g.name), r)
-                for r in rows if r["id"] not in taken
+            matching = [
+                r for r in rows if r["id"] not in used and _matches(
+                    _norm(r["install_dir"]), _norm(r["exe_path"]), r["source_id"] == _norm(r["exe_path"]),
+                    store_dir, store_exe, g.name)
             ]
-            certain = sorted((r for level, r in scored if level == 2), key=lambda r: r["played"], reverse=True)
-            probable = sorted((r for level, r in scored if level == 1), key=lambda r: r["played"], reverse=True)
-            if certain:
-                # Kesin aynı olan satırlar aynı oyunun kopyalarıdır: geçmişleri birleştirilir.
-                keep, others = certain[0], certain[1:]
-            elif probable:
-                keep, others = probable[0], []   # yalnızca biri taşınır, diğerleri ayrı kalır
-            else:
+            if not matching:
                 continue
-            candidates = [keep, *others]
-            self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
-                              (source, g.source_id, keep["id"]))
-            self.conn.execute("INSERT OR IGNORE INTO adopted_manual (source_id) VALUES (?)",
-                              (keep["source_id"],))
-            for other in others:   # aynı oyunun diğer elle eklenmiş kopyaları
-                self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (keep["id"], other["id"]))
-            taken.update(r["id"] for r in candidates)
-            existing.add(g.source_id)
+            used.update(r["id"] for r in matching)
+            target = existing.get(g.source_id)
+            if target is None:
+                matching.sort(key=lambda r: (bool(store_exe) and _norm(r["exe_path"]) == store_exe,
+                                             r["source_id"] != _norm(r["exe_path"]), r["played"]),
+                              reverse=True)
+                keep, matching = matching[0], matching[1:]
+                self.conn.execute("UPDATE games SET source = ?, source_id = ? WHERE id = ?",
+                                  (source, g.source_id, keep["id"]))
+                target = existing[g.source_id] = keep["id"]
+            for row in matching:
+                self.conn.execute("UPDATE sessions SET game_id = ? WHERE game_id = ?", (target, row["id"]))
 
     def sync_manual(self, games: list[Game]) -> None:
         """Elle eklenen oyunları işler; Steam/Epic'te zaten olanları atlar.
@@ -374,15 +362,12 @@ class Database:
         görünmesin diye kurulum klasörü çakışanlar elenir.
         """
         stores = self._store_games()
-        adopted = {row["source_id"] for row in self.conn.execute("SELECT source_id FROM adopted_manual")}
         unique: dict[str, Game] = {}
         for g in games:
             folder, exe = _norm(g.install_dir), _norm(g.exe_path)
             is_exe = g.source_id == exe
-            # Kesin aynı olanlar ve bir mağaza oyununa taşınmış olan atlanır; yalnızca
-            # "muhtemelen aynı" olan diğer girişler (ör. ikinci bir başlatıcı) görünür kalır.
-            if g.source_id in adopted or any(
-                    _same_game(folder, exe, is_exe, s_dir, s_exe, s_name) == 2 for s_dir, s_exe, s_name in stores):
+            # Bir mağaza oyunuyla aynı olan giriş gösterilmez (geçmişi o oyuna taşındı).
+            if any(_matches(folder, exe, is_exe, s_dir, s_exe, s_name) for s_dir, s_exe, s_name in stores):
                 continue
             unique.setdefault(g.source_id, g)
         self.sync_source(SOURCE_MANUAL, list(unique.values()))

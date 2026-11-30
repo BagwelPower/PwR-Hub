@@ -62,10 +62,12 @@ class CpuTempReader:
 
     @property
     def available(self) -> bool:
+        """Sıcaklık şu an gösterilebiliyor mu? (okunamıyorsa ya da sabit/sahteyse False)"""
         return self._source is not None and not self._stuck
 
     def read(self) -> float | None:
-        if not self.available:
+        # Sabit (sahte) değerde de okumaya devam edilir; değer değişirse geri gelir.
+        if self._source is None:
             return None
         try:
             value = zone_celsius(*self._source())
@@ -78,7 +80,9 @@ class CpuTempReader:
         self._same = self._same + 1 if value == self._last else 0
         self._last = value
         if self._same >= STUCK_READS and value < FAKE_BELOW_C:
-            log.info("İşlemci sıcaklığı hiç değişmiyor (%.1f °C); sahte değer sayıldı.", value)
+            if not self._stuck:
+                log.info("İşlemci sıcaklığı hiç değişmiyor (%.1f °C); değişene kadar gösterilmeyecek.", value)
             self._stuck = True
             return None
+        self._stuck = False   # değer değişti: gerçek bir ölçüm, yeniden göster
         return value

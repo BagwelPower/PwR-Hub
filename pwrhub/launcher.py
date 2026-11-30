@@ -82,11 +82,14 @@ def launch(game: Game) -> subprocess.Popen | None:
             _open_uri(game.launch_uri)
             return None
         except OSError as exc:
-            # Başlatıcı kurulu değilse exe yolu varsa onu dene.
+            # Başlatıcı kurulu değilse exe yolu varsa onu dene. Mağaza oyununda
+            # kullanıcının elle girdiği ayarlar geçerli değildir; yalnızca
+            # mağazanın kaydındaki bağımsız değişkenler kullanılır.
             if not game.exe_path:
                 raise LaunchError(
                     f"{game.source_label} başlatıcısı açılamadı:\n{exc}"
                 ) from exc
+            return _run_exe(Path(game.exe_path), game.launch_args, False, game.working_dir)
     if game.exe_path:
         return _run_exe(Path(game.exe_path), game.effective_args, game.run_as_admin, game.working_dir)
     raise LaunchError("Bu oyun için başlatma bilgisi yok.")

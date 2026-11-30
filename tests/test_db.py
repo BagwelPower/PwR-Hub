@@ -1,5 +1,3 @@
-import os
-
 import pytest
 
 from pwrhub.db import Database
@@ -345,7 +343,7 @@ def test_similar_name_rule():
     assert not _similar_name("c:\\g\\server.exe", "Hades")
 
 
-def test_second_root_launcher_stays_visible_after_adoption(db, tmp_path):
+def test_two_launchers_of_same_game_are_merged(db, tmp_path):
     from datetime import datetime
 
     from pwrhub.library import scan_manual
@@ -361,10 +359,51 @@ def test_second_root_launcher_stays_visible_after_adoption(db, tmp_path):
     for hour, game in zip((18, 20), sorted(db.list_games(), key=lambda g: g.exe_path)):
         sid = db.start_session(game.id, datetime(2026, 11, 1, hour, 0))
         db.touch_session(sid, datetime(2026, 11, 1, hour, 30))
-    db.sync_source(SOURCE_EPIC, [Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun", install_dir=str(root),
-                                      exe_path=str(shipping))])
-    for _ in range(2):                                   # ikinci tarama da yinelenen kayıt üretmesin
+    for _ in range(2):                                   # ikinci tarama yinelenen kayıt üretmesin
+        db.sync_source(SOURCE_EPIC, [Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun",
+                                          install_dir=str(root), exe_path=str(shipping))])
         db.sync_manual(scan_manual(db.list_manual_paths()))
-    games = sorted((g.source, os.path.basename(g.exe_path), g.session_count) for g in db.list_games())
-    assert len(games) == 2 and games[0][0] == "epic" and games[0][2] == 1
-    assert games[1][0] == "manual" and games[1][2] == 1          # diğer başlatıcı ve geçmişi görünür
+    [game] = db.list_games()                             # ikisi de oyunun kendisi: tek kayıt
+    assert game.source == SOURCE_EPIC and game.session_count == 2 and game.total_seconds == 3600
+
+
+def test_upgrade_existing_store_game_absorbs_manual_duplicate(db, tmp_path):
+    """0.2'den gelen durum: mağaza oyunu zaten var, aynı oyunun elle eklenmiş kopyası da."""
+    from datetime import datetime
+
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_EPIC
+
+    root = tmp_path / "Epic" / "Oyun"
+    manual_exe = make_exe(root / "Oyun.exe")
+    shipping = make_exe(root / "Oyun" / "Binaries" / "Win64" / "Oyun-Win64-Shipping.exe")
+    epic = Game(source=SOURCE_EPIC, source_id="oyun", name="Oyun", install_dir=str(root), exe_path=str(shipping))
+    db.sync_source(SOURCE_EPIC, [epic])
+    db.add_manual_path(str(manual_exe), "exe")
+    # 0.2 kuralları bu girişi oluşturup gizlemişti; geçmişi olan bir satır olarak hazırlıyoruz.
+    db.sync_source("manual", scan_manual(db.list_manual_paths()))
+    manual = next(g for g in db.list_games() if g.source == "manual")
+    sid = db.start_session(manual.id, datetime(2026, 11, 1, 20, 0))
+    db.touch_session(sid, datetime(2026, 11, 1, 21, 0))
+
+    db.sync_source(SOURCE_EPIC, [epic])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    [game] = db.list_games()
+    assert game.source == SOURCE_EPIC and game.total_seconds == 3600   # geçmiş Epic oyununa taşındı
+
+
+def test_root_tool_of_store_game_without_exe_stays_separate(db, tmp_path):
+    from pwrhub.library import scan_manual
+    from pwrhub.models import SOURCE_UBISOFT
+
+    root = tmp_path / "Ubisoft" / "Mavi Ufuk"
+    make_exe(root / "MaviUfuk.exe")
+    make_exe(root / "ModLauncher.exe")
+    db.add_manual_path(str(root / "MaviUfuk.exe"), "exe")
+    db.add_manual_path(str(root / "ModLauncher.exe"), "exe")
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    db.sync_source(SOURCE_UBISOFT, [Game(source=SOURCE_UBISOFT, source_id="635", name="Mavi Ufuk",
+                                         install_dir=str(root), launch_uri="uplay://launch/635/0")])
+    db.sync_manual(scan_manual(db.list_manual_paths()))
+    assert sorted((g.source, g.name) for g in db.list_games()) == [("manual", "ModLauncher"),
+                                                                   ("ubisoft", "Mavi Ufuk")]

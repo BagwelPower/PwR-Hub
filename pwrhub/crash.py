@@ -15,7 +15,7 @@ log = logging.getLogger("pwrhub")
 
 # Aynı hata art arda oluşursa kullanıcı pencere yağmuruna tutulmasın.
 _MIN_GAP = 30.0
-_state = {"last": 0.0, "showing": False}
+_state = {"last": float("-inf"), "showing": False}
 
 
 def _notify(text: str) -> None:
