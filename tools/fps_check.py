@@ -35,6 +35,22 @@ Rectangle {
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 temp = os.environ.get("RUNNER_TEMP", ".")
+
+if len(sys.argv) > 2 and sys.argv[1] == "etl":
+    # Kaydedilmiş bir izleme dosyasını PresentMon'dan geçirip PwR Hub'ın
+    # okuyucusuyla çözümler: gerçek PresentMon çıktısının biçimi doğru okunuyor mu?
+    tool = subprocess.Popen([str(fps.bundled_exe()), "--etl_file", sys.argv[2], "--output_stdout",
+                             "--session_name", "PwRHubEtl", "--stop_existing_session"],
+                            stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    collector = fps.FrameCollector()
+    fps.parse_lines(tool.stdout, collector)
+    print("PresentMon çıkış kodu:", tool.wait(timeout=120))
+    pids = list(collector._frames)
+    print("kare çizen süreçler:", {pid: len(frames) for pid, frames in collector._frames.items()})
+    for pid in pids:
+        print(pid, fps.summarize(list(collector._frames[pid])))
+    sys.exit(0 if pids else 1)
+
 app = QGuiApplication(sys.argv)
 path = os.path.join(temp, "fps_check.qml")
 with open(path, "wb") as handle:

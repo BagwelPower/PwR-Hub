@@ -60,9 +60,15 @@ jobs:
           PYTHONIOENCODING: utf-8
           GH_TOKEN: ${{ github.token }}
         run: |
-          Write-Host "--- PresentMon yayın dosyaları ve örnek kayıtlar ---"
-          gh release view -R GameTechDev/PresentMon --json assets -q '.assets[].name'
-          gh api "repos/GameTechDev/PresentMon/git/trees/main?recursive=1" -q '.tree[].path' | Select-String -Pattern '\.(etl|csv)$' | Select-Object -First 40
+          Write-Host "--- Örnek kayıt PresentMon'dan geçirilip PwR Hub okuyucusuyla çözülüyor ---"
+          $etl = Join-Path $env:RUNNER_TEMP "test_case_0.etl"
+          $url = gh api repos/GameTechDev/PresentMon/contents/Tests/Gold/test_case_0.etl -q .download_url
+          Invoke-WebRequest $url -OutFile $etl
+          Write-Host "kayıt: $((Get-Item $etl).Length) bayt"
+          $gold = gh api repos/GameTechDev/PresentMon/contents/Tests/Gold/test_case_0.csv -q .download_url
+          Write-Host "örnek çıktının başlığı:"
+          (Invoke-WebRequest $gold).Content -split "`n" | Select-Object -First 2
+          python tools\fps_check.py etl $etl
           Write-Host "--- PresentMon dosyaya yazıyor ---"
           python tools\fps_check.py file
           Write-Host "--- PwR Hub okuyucusu ---"
