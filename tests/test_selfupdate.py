@@ -116,3 +116,36 @@ def test_installer_runs_silently_after_exit(monkeypatch, tmp_path):
     with pytest.raises(selfupdate.UpdateError):
         selfupdate.apply(tmp_path / "x", "")
     assert selfupdate._ps_quote("C:\\Can'ın\\a.exe") == "'C:\\Can''ın\\a.exe'"
+
+
+def test_rename_is_retried_and_falls_back_to_swap_after_exit(tmp_path, monkeypatch):
+    current = tmp_path / "PwRHub.exe"
+    current.write_bytes(b"eski")
+    new = tmp_path / "indir" / "PwRHub.exe"
+    new.parent.mkdir()
+    new.write_bytes(b"yeni")
+    real_rename = type(current).rename
+    failures = {"left": 2}
+
+    def flaky(self, target):
+        if self.name == "PwRHub.exe" and failures["left"]:
+            failures["left"] -= 1
+            raise PermissionError(32, "kullanımda")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(type(current), "rename", flaky)
+    selfupdate.replace_portable(new, current, attempts=5, delay=0)       # iki kez kilitli, üçüncüde olur
+    assert current.read_bytes() == b"yeni"
+
+    # Hiç değiştirilemezse: PwR Hub kapanınca değiştirilip açılır.
+    current.write_bytes(b"eski")
+    new.write_bytes(b"yeni")
+    failures["left"] = 99
+    calls = []
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(selfupdate.sys, "executable", str(current))
+    monkeypatch.setattr(selfupdate.time, "sleep", lambda s: None)
+    selfupdate.apply(new, selfupdate.PORTABLE)
+    script = calls[0][-1]
+    assert "Move-Item" in script and str(new) in script and script.endswith(f"Start-Process -FilePath '{current}'")
+    assert current.read_bytes() == b"eski"                               # şimdilik dokunulmadı

@@ -30,11 +30,11 @@ sorulur, hiçbir kişisel veri gönderilmez. *Ayarlar*'dan kapatılabilir.
 | ![Performans raporu](docs/screenshots/performans-raporu.png) | ![Optimizasyon](docs/screenshots/optimizasyon.png) |
 | **Oyun sayfası: genel bakış** | **Ayarlar** |
 | ![Oyun sayfası](docs/screenshots/genel-bakis.png) | ![Ayarlar](docs/screenshots/ayarlar.png) |
-| **Oyun ayarları** | |
-| ![Oyun ayarları](docs/screenshots/oyun-ayarlari.png) | |
+| **Oyun ayarları** | **İngilizce arayüz** |
+| ![Oyun ayarları](docs/screenshots/oyun-ayarlari.png) | ![English interface](docs/screenshots/english.png) |
 
-> Görüntüler örnek (uydurma) oyun adları ve verilerle alınmıştır. Kendi
-> görüntülerini `docs/screenshots/` klasörüne koyup burayı güncelleyebilirsin.
+> Görüntüler uydurma oyun adları ve verilerle alınmıştır; her sürümde
+> `python tools/make_screenshots.py` ile yeniden üretilir.
 
 ## Özellikler
 
@@ -134,14 +134,18 @@ program açıkken ya da dizüstünde güç tasarrufu planı etkinken fark yarat�
 - Pencereyi kapatınca PwR Hub saatin yanındaki bildirim alanında (sistem
   tepsisi) çalışmaya devam eder; oturumlar kaydedilir, oyun bitince bildirim
   gelir. Tamamen kapatmak için simgeye sağ tıkla → **Çıkış**.
+- Oyun sırasında aşırı ısınma ya da bellek dolması uyarıları, mola
+  hatırlatıcısı ve yeni sürüm haberi de buradan bildirim olarak gelir.
 - İstersen **⋯ → Ayarlar → Windows açılınca PwR Hub'ı başlat** ile bilgisayar
   açılınca kendiliğinden (pencere açmadan) başlar.
 
 ### Ayarlar ve veriler
 
-- **⋯ → Ayarlar** penceresinde: arayüz dili (Türkçe / English), Windows ile başlatma, arka planda çalışma, oyun
-  sonu raporu, güncelleme bildirimi ve **mola hatırlatıcısı** (uzun oturumlarda
-  1 / 1,5 / 2 / 3 saatte bir bildirim; varsayılan kapalı).
+- **⋯ → Ayarlar** penceresinde: arayüz dili (Türkçe / English), Windows ile
+  başlatma, arka planda çalışma, oyun sonu raporu, oyun sırasında uyarılar,
+  güncelleme denetimi (*Şimdi denetle*), **mola hatırlatıcısı** (uzun
+  oturumlarda 1 / 1,5 / 2 / 3 saatte bir bildirim; varsayılan kapalı) ve FPS
+  ölçümü.
 - Veritabanının **her gün yedeği** alınır (son 5 gün saklanır). Dosya bozulursa
   PwR Hub en yeni sağlam yedekten kendiliğinden devam eder.
 - Beklenmeyen bir hata olursa uygulama kapanmaz; ne olduğunu anlatan bir pencere
@@ -215,11 +219,15 @@ build.bat
 Çıktı `dist\PwRHub.exe` olur. Kurulum sihirbazı için klasör sürümü
 (`set PWRHUB_ONEDIR=1` ile `pyinstaller pwrhub.spec`) ve
 [Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir:
-`iscc /DAppVersion=1.0.0 installer\pwrhub.iss`.
+`iscc /DAppVersion=1.2.0 installer\pwrhub.iss`. FPS ölçümü için
+[PresentMon](https://github.com/GameTechDev/PresentMon/releases)'un
+`PresentMon-*-x64.exe` dosyası `pwrhub\tools\PresentMon.exe` olarak konmalıdır
+(GitHub'daki iş akışı bunu kendisi indirir).
 
 GitHub'daki iş akışı (`.github/workflows/build.yml`) her gönderimde testleri
 gerçek Windows üzerinde çalıştırır, iki dosyayı da üretir; kurulumu sessizce
-kurup kurulan uygulamayı açar, sonra kaldırır. `pwrhub/__init__.py` içindeki
+kurup kurulan uygulamayı açar, tek tıkla güncellemeyi (kurulum ve taşınabilir
+dosya) dener, sonra kaldırır. `pwrhub/__init__.py` içindeki
 sürüm numarası artırılıp `main` dalına gönderildiğinde iki dosya da
 kendiliğinden Releases sayfasına eklenir.
 
@@ -230,7 +238,7 @@ kendiliğinden Releases sayfasına eklenir.
 | Oyunu başlatmak | Kartına tıkla |
 | Oyun aramak | Üstteki arama kutusuna yaz (`Ctrl+F`) |
 | Kütüphaneyi yeniden taramak | **Yenile** düğmesi (`F5`) |
-| Steam/Epic dışındaki oyunları eklemek | **+ Oyun ekle → Oyun klasörü ekle…** |
+| Kendiliğinden bulunmayan bir oyunu eklemek | **+ Oyun ekle → Oyun klasörü ekle…** |
 | Kapak resmini değiştirmek | Karta sağ tıkla → **Kapak resmi seç…** |
 | Oynama sürelerini görmek | Üstteki **İstatistikler** düğmesi |
 | Bir oyunun oturumlarını ve performans raporlarını görmek | Karta sağ tıkla → **İstatistikler ve performans** |
@@ -241,6 +249,9 @@ kendiliğinden Releases sayfasına eklenir.
 | Ayarları değiştirmek | **⋯ → Ayarlar…** (`Ctrl+,`) |
 | Kart boyutunu değiştirmek | **⋯ → Kart boyutu** (`Ctrl+artı` / `Ctrl+eksi`) |
 | Raporu birine göndermek | Oyun sayfası → **Oturumlar** → **Raporu kopyala** |
+| FPS ölçümünü açmak | **⋯ → Ayarlar → FPS ölçümü → İzin ver**, sonra Windows oturumunu kapatıp aç |
+| Dili İngilizce yapmak | **⋯ → Ayarlar → Dil / Language** (PwR Hub yeniden açılınca geçerli) |
+| PwR Hub'ı güncellemek | Yeni sürüm şeridinde **Güncelle**; ya da **⋯ → Ayarlar → Şimdi denetle** |
 
 **Klavye kısayolları:** `Ctrl+1` / `Ctrl+2` / `Ctrl+3` sayfalar, `Ctrl+F` arama,
 `F5` yeniden tara, `Enter` seçili oyunu başlat, `F2` oyun ayarları, `Ctrl+I`
@@ -253,9 +264,9 @@ oyunun klasörünü eklersen yalnızca o oyun eklenir. Yanlış dosya seçilirse
 oyunu **Tek bir oyun (.exe) ekle…** ile doğrudan gösterebilirsin.
 
 **Kapak resimleri:** Steam oyunlarının kapakları Steam'in bilgisayarındaki
-önbelleğinden alınır. Kapağı bulunmayan oyunlar (Epic ve elle eklenenler) için
-oyunun simgesi ve adıyla renkli bir kart çizilir; istersen kendi resmini
-seçebilirsin.
+önbelleğinden, Xbox oyunlarının logoları oyunun kendi klasöründen alınır.
+Kapağı bulunmayan oyunlar için oyunun simgesi ve adıyla renkli bir kart
+çizilir; istersen kendi resmini seçebilirsin. İnternetten kapak indirilmez.
 
 ## Oturum takibi ve performans kaydı nasıl çalışır?
 
@@ -322,6 +333,15 @@ demek değildir. VRAM dolunca dokular diske taşar ve oyun takılır; ekran kart
   kayıtlarından bulunur. EA oyunları doğrudan oyun dosyasından açılır (gerekirse
   EA app'i kendisi açar); Battle.net'te tanınan oyunlar Battle.net'in "başlat"
   komutuyla, tanınmayanlar oyun dosyasıyla açılır.
+- **Riot, Rockstar ve Amazon** oyunları da bu uygulamaların Windows'a ya da
+  kendi klasörlerine yazdığı kayıtlardan bulunur. Riot oyunları Riot Client'ın
+  kendi komutuyla, Rockstar oyunları kendi açılış dosyasıyla (Rockstar Games
+  Launcher'ı kendisi açar), Amazon oyunları Amazon Games üzerinden açılır.
+  League of Legends'ta istemci penceresi de oyunun klasöründe olduğundan
+  istemcide geçen süre de oynama süresine sayılır.
+- **Steam oynama süreleri** en son oturum açılan Steam hesabından okunur.
+  Steam'in kaydı yalnızca Steam oyunlarında vardır; diğer mağazalarda süre
+  PwR Hub kurulduktan sonra sayılmaya başlar.
 - Hile koruması olan bazı oyunlarda oyunun kendi işlemci/bellek payı
   okunamayabilir; oturum süresi yine de kaydedilir.
 - Eşikler genel değerlerdir; her bilgisayar ve oyun için kusursuz değildir.
@@ -339,6 +359,8 @@ Performans ölçen bir araç kendisi yük olmamalı. Bunun için:
   saniyede bir tek seferde yazılır. PwR Hub beklenmedik kapanırsa en fazla
   son 15 saniye kaybolur.
 - İzleme düşük öncelikle çalışır; oyunun işlemci zamanını kapmaz.
+- FPS ölçümü için PresentMon yalnızca bir oyun açıkken çalışır ve oyun
+  kapanınca durdurulur.
 - Pencere kapalıyken (tepside) kapak resimleri bellekten atılır;
   Optimizasyon sayfası yalnızca açıkken ölçüm yapar.
 
@@ -356,6 +378,7 @@ Her şey `%APPDATA%\PwRHub` klasöründedir:
   "Ölçülemiyor" diyorsa) sebebi burada yazar
 - `covers\` — senin seçtiğin kapak resimleri
 - `yedekler\` — veritabanının son 5 günlük yedeği
+- `language.txt` — seçtiğin arayüz dili
 
 Bu klasörü silmek uygulamayı sıfırlar; oyunlarına dokunulmaz.
 
@@ -369,7 +392,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Testler gerçek Steam/Epic kurulumuna ihtiyaç duymaz; geçici klasörlerde sahte
+Testler gerçek mağaza kurulumlarına ihtiyaç duymaz; geçici klasörlerde sahte
 kurulumlar oluşturur.
 
 ### Proje yapısı
@@ -413,6 +436,8 @@ pwrhub/
   assets/           Logo dosyaları (SVG, PNG, .ico)
 tools/make_logo.py  Logoyu yeniden üretir (yalnızca logo değişecekse)
 tools/fps_check.py  Derleme sunucusunda FPS ölçümünü uçtan uca dener
+tools/make_screenshots.py  README'deki ekran görüntülerini üretir
+tools/i18n_strings.py      Çeviri için işaretlenmiş metinleri listeler
 pwrhub.spec         .exe tarifi: tek dosya ya da kurulum için klasör (PyInstaller)
 installer/          Kurulum sihirbazı (Inno Setup)
 build.bat           Windows'ta .exe üretir
@@ -482,6 +507,10 @@ PwR Hub is an open-source game launcher and performance monitor for Windows.
   memory, disk, graphics card, VRAM, temperatures and **FPS / frame times** are
   recorded. After the game you get a 0-100 strain score and a plain-language
   explanation of what slowed things down and which program was responsible.
+- **Live warnings:** a notification during play if the graphics card or
+  processor overheats or the memory fills up.
+- **One-click updates:** when a new version is published, click **Update**;
+  PwR Hub downloads, verifies and installs it, then reopens.
 - **Optimization:** live usage, your computer's specs, low-disk warning, closing
   background programs, and an optional Game Mode that undoes everything when the
   game closes.

@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -164,12 +165,24 @@ def install_after_exit(installer: Path) -> None:
     _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(installer))} -ArgumentList {args}")
 
 
-def replace_portable(new_exe: Path, current: Path) -> None:
+def _rename_with_retry(source: Path, target: Path, attempts: int, delay: float) -> None:
+    """Virüs programı yeni dosyayı tararken kısa süre kilitleyebilir; birkaç kez dener."""
+    for attempt in range(attempts):
+        try:
+            source.rename(target)
+            return
+        except OSError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
+def replace_portable(new_exe: Path, current: Path, attempts: int = 10, delay: float = 0.5) -> None:
     """Taşınabilir dosyayı yenisiyle değiştirir. Hata olursa eski dosya yerinde kalır."""
     old = current.with_name(current.name + OLD_SUFFIX)
     try:
         old.unlink(missing_ok=True)
-        current.rename(old)
+        _rename_with_retry(current, old, attempts, delay)
     except OSError as exc:
         raise UpdateError(tr("PwR Hub'ın bulunduğu klasöre yazılamıyor; yeni sürümü indirme "
                              "sayfasından elle indirebilirsin.\n{exc}").format(exc=exc)) from exc
@@ -182,6 +195,16 @@ def replace_portable(new_exe: Path, current: Path) -> None:
 
 def restart_after_exit(exe: Path) -> None:
     _run_after_exit(f"Start-Process -FilePath {_ps_quote(str(exe))}")
+
+
+def swap_after_exit(new_exe: Path, current: Path) -> None:
+    """Dosya şu an değiştirilemiyorsa (kilitli): PwR Hub kapanınca yenisini yerine
+    koyar (birkaç kez dener) ve açar. Taşıma hiç olmazsa eski sürüm açılır."""
+    _run_after_exit(
+        "for ($i = 0; $i -lt 20; $i++) { try { "
+        f"Move-Item -LiteralPath {_ps_quote(str(new_exe))} -Destination {_ps_quote(str(current))} "
+        "-Force -ErrorAction Stop; break } catch { Start-Sleep -Seconds 1 } }; "
+        f"Start-Process -FilePath {_ps_quote(str(current))}")
 
 
 def cleanup_old(executable: str | None = None) -> None:
@@ -205,7 +228,14 @@ def apply(downloaded: Path, kind: str) -> None:
         install_after_exit(downloaded)
     elif kind == PORTABLE:
         current = Path(sys.executable)
-        replace_portable(downloaded, current)
+        try:
+            replace_portable(downloaded, current)
+        except UpdateError:
+            if not os.access(current.parent, os.W_OK):
+                raise   # klasöre gerçekten yazılamıyor: kullanıcıya söylenir
+            log.warning("Dosya şimdi değiştirilemedi; PwR Hub kapanınca değiştirilecek", exc_info=True)
+            swap_after_exit(downloaded, current)
+            return
         restart_after_exit(current)
     else:
         raise UpdateError(tr("Bu kopya kendini güncelleyemiyor."))
