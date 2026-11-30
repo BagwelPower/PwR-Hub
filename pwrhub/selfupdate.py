@@ -145,19 +145,27 @@ def download_dir() -> Path:
 
 # Yeni süreç PwR Hub'dan bağımsız başlasın (PwR Hub kapanınca o da kapanmasın).
 _DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+_BREAKAWAY = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000) if sys.platform == "win32" else 0
 
 
 def _start(args: list[str]) -> None:
     """Programı doğrudan başlatır. (Gizli PowerShell kullanılmaz: virüs
     programları "indirilen dosyayı çalıştıran gizli PowerShell"i engelleyebiliyor.)"""
     log.info("Güncelleme adımı başlatılıyor: %s", args)
-    try:
-        # Penceresiz uygulamada standart giriş/çıkış yoktur; açıkça boş verilmezse
-        # Windows "geçersiz tutamaç" hatası verebilir.
-        subprocess.Popen(args, creationflags=_DETACHED, close_fds=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError as exc:
-        raise UpdateError(tr("Güncelleme başlatılamadı: {exc}").format(exc=exc)) from exc
+    # Tek dosyalık .exe iki süreçle çalışır; başlatıcı süreç, çocuklarının
+    # hepsi kapanana kadar bekleyebilir. Yeni süreç ondan ayrılsın ki eski
+    # sürüm tamamen kapanabilsin. Windows izin vermezse ayrılmadan başlatılır.
+    last_error: OSError | None = None
+    for flags in (_DETACHED | _BREAKAWAY, _DETACHED):
+        try:
+            # Penceresiz uygulamada standart giriş/çıkış yoktur; açıkça boş
+            # verilmezse Windows "geçersiz tutamaç" hatası verebilir.
+            subprocess.Popen(args, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError as exc:
+            last_error = exc
+    raise UpdateError(tr("Güncelleme başlatılamadı: {exc}").format(exc=last_error)) from last_error
 
 
 def install_after_exit(installer: Path) -> None:

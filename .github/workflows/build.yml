@@ -166,6 +166,7 @@ jobs:
           Copy-Item dist\PwRHub.exe "$dir\PwRHub.exe"
           Copy-Item dist\PwRHub.exe "$dir\yeni\PwRHub.exe"
 
+          function Running($path) { Get-Process PwRHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path } }
           function Wait-Opened($path, $after, $skip) {
             foreach ($i in 1..90) {
               $p = Get-Process PwRHub -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path -and $_.StartTime -gt $after -and $_.Id -ne $skip }
@@ -175,26 +176,33 @@ jobs:
             return $null
           }
 
-          # 1) Kullanıcının bastığı yol: dosya çalışırken yenisiyle değiştirilir, yenisi açılır.
-          $before = Get-Date
+          # 1) Kullanıcının bastığı yol: dosya çalışırken yenisiyle değiştirilir, eski
+          #    sürüm kapanır, yenisi açılır. (Tek dosyalık .exe iki süreçle çalışır.)
           $app = Start-Process "$dir\PwRHub.exe" -ArgumentList "--selftest-update", "`"$dir\yeni\PwRHub.exe`"" -PassThru
-          $null = $app.Handle
-          if (-not $app.WaitForExit(90000)) { Write-Host "Uygulama kapanmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 60; exit 1 }
-          Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 15
-          $new = Wait-Opened "$dir\PwRHub.exe" $before $app.Id
-          if (-not $new) { Write-Host "Yeni sürüm açılmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
+          Start-Sleep -Seconds 2
+          $oldIds = @(Running "$dir\PwRHub.exe" | ForEach-Object { $_.Id })
+          $done = $false
+          foreach ($i in 1..90) {
+            $all = @(Running "$dir\PwRHub.exe")
+            $oldLeft = @($all | Where-Object { $oldIds -contains $_.Id })
+            $newOnes = @($all | Where-Object { $oldIds -notcontains $_.Id })
+            if ($oldLeft.Count -eq 0 -and $newOnes.Count -gt 0) { $done = $true; break }
+            Start-Sleep -Seconds 1
+          }
+          Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 12
+          if (-not $done) { Write-Host "Eski sürüm kapanmadı ya da yenisi açılmadı (eski: $($oldLeft.Count), yeni: $($newOnes.Count))"; exit 1 }
           if (Test-Path "$dir\yeni\PwRHub.exe") { Write-Host "İndirilen dosya yerine konmadı"; exit 1 }
-          $new | Stop-Process -Force
+          $newOnes | Stop-Process -Force
           Write-Host "Taşınabilir güncelleme (doğrudan değiştirme) sorunsuz."
 
           # 2) Dosya kilitliyse kullanılan yol: yeni dosya kendini eskisinin yerine kopyalayıp oradan açılır.
           Copy-Item dist\PwRHub.exe "$dir\yedek\PwRHub.exe"
           Set-Content "$dir\hedef\PwRHub.exe" "eski"
           $before = Get-Date
-          $helper = Start-Process "$dir\yedek\PwRHub.exe" -ArgumentList "--finish-update", "`"$dir\hedef\PwRHub.exe`"", "--after-update", "999999" -PassThru
-          $null = $helper.Handle
-          if (-not $helper.WaitForExit(90000)) { Write-Host "Yardımcı kapanmadı"; exit 1 }
-          $moved = Wait-Opened "$dir\hedef\PwRHub.exe" $before $helper.Id
+          Start-Process "$dir\yedek\PwRHub.exe" -ArgumentList "--finish-update", "`"$dir\hedef\PwRHub.exe`"", "--after-update", "999999" | Out-Null
+          $moved = Wait-Opened "$dir\hedef\PwRHub.exe" $before 0
+          foreach ($i in 1..60) { if (-not (Running "$dir\yedek\PwRHub.exe")) { break }; Start-Sleep -Seconds 1 }
+          if (Running "$dir\yedek\PwRHub.exe") { Write-Host "Yardımcı kapanmadı"; exit 1 }
           if (-not $moved) { Write-Host "Yerine konan sürüm açılmadı"; Get-Content "$env:PWRHUB_DATA_DIR\pwrhub.log" -Tail 40; exit 1 }
           $moved | Stop-Process -Force
           Write-Host "Taşınabilir güncelleme (kapanınca değiştirme) sorunsuz."
